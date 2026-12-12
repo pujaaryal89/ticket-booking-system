@@ -1,1 +1,70 @@
-export class Booking {}
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+  type Relation,
+} from 'typeorm';
+import { Tier } from '../../tiers/entities/tier.entity.js';
+import { User } from '../../users/entities/user.entity.js';
+import { BookingStatus, PaymentMethod } from '../enums/booking-status.enum.js';
+
+@Entity('bookings')
+@Index('IDX_bookings_status_created_at', ['status', 'createdAt'])
+export class Booking {
+  @PrimaryGeneratedColumn({ type: 'int' })
+  id: number;
+
+  @ManyToOne(() => User, (user) => user.bookings, {
+    nullable: false,
+    onDelete: 'RESTRICT',
+  })
+  @JoinColumn({ name: 'user_id' })
+  user: Relation<User>;
+
+  @Index()
+  @Column({ name: 'user_id', type: 'int' })
+  userId: number;
+
+  @ManyToOne(() => Tier, (tier) => tier.bookings, {
+    nullable: false,
+    onDelete: 'RESTRICT',
+  })
+  @JoinColumn({ name: 'tier_id' })
+  tier: Relation<Tier>;
+
+  @Index()
+  @Column({ name: 'tier_id', type: 'int' })
+  tierId: number;
+
+  @Column({ name: 'amount_cents', type: 'int' })
+  amountCents: number;
+
+  @Column({ type: 'enum', enum: BookingStatus, default: BookingStatus.PENDING })
+  status: BookingStatus;
+
+  @Column({ name: 'payment_method', type: 'enum', enum: PaymentMethod })
+  paymentMethod: PaymentMethod;
+
+  @Column({
+    name: 'payment_reference',
+    type: 'varchar',
+    length: 100,
+    nullable: true,
+  })
+  paymentReference: string | null;
+
+  @Column({ name: 'idempotency_key', type: 'varchar', length: 100 })
+  @Index('UQ_bookings_idempotency_key', { unique: true })
+  idempotencyKey: string;
+
+  @CreateDateColumn({ name: 'created_at' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at' })
+  updatedAt: Date;
+}

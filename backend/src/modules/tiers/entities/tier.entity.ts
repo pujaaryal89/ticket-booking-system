@@ -3,9 +3,12 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  OneToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
+  type Relation,
 } from 'typeorm';
+import { Booking } from '../../bookings/entities/booking.entity.js';
 
 @Entity('tiers')
 @Check('"available" >= 0')
@@ -21,6 +24,9 @@ export class Tier {
 
   @Column({ type: 'int' })
   available: number;
+
+  @OneToMany(() => Booking, (booking) => booking.tier)
+  bookings: Relation<Booking[]>;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;

@@ -4,7 +4,10 @@ import {
   Entity,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
+  OneToMany,
+  type Relation,
 } from 'typeorm';
+import { Booking } from '../../bookings/entities/booking.entity.js';
 
 @Entity('users')
 export class User {
@@ -16,6 +19,9 @@ export class User {
 
   @Column({ type: 'varchar', length: 100 })
   name: string;
+
+  @OneToMany(() => Booking, (booking) => booking.user)
+  bookings: Relation<Booking[]>;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
