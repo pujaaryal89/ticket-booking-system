@@ -1,0 +1,20 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { UsersModule } from './modules/users/users.module.js';
+import { BookingsModule } from './modules/bookings/bookings.module.js';
+import { TiersModule } from './modules/tiers/tiers.module.js';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: [`.env.${process.env.NODE_ENV ?? 'local'}`, '.env'],
+    }),
+    UsersModule,
+    BookingsModule,
+    TiersModule,
+  ],
+  controllers: [],
+  providers: [],
+})
+export class AppModule {}
