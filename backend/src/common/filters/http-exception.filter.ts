@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { QueryFailedError } from 'typeorm';
+import { CHK_TIERS_AVAILABLE } from '../constants/db-constraints.js';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -29,12 +30,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
           ? body
           : ((body as { message?: string | string[] }).message ?? message);
     } else if (exception instanceof QueryFailedError) {
-      const code = (exception as { driverError?: { code?: string } })
-        .driverError?.code;
-      if (code === '23505') {
+      const driver = (
+        exception as { driverError?: { code?: string; constraint?: string } }
+      ).driverError;
+      if (driver?.code === '23505') {
         status = HttpStatus.CONFLICT;
         message = 'Resource already exists';
-      } else if (code === '23514') {
+      } else if (
+        driver?.code === '23514' &&
+        driver.constraint === CHK_TIERS_AVAILABLE
+      ) {
         status = HttpStatus.CONFLICT;
         message = 'Not enough stock';
       }

@@ -9,9 +9,10 @@ import {
   type Relation,
 } from 'typeorm';
 import { Booking } from '../../bookings/entities/booking.entity.js';
+import { CHK_TIERS_AVAILABLE } from '../../../common/constants/db-constraints.js';
 
 @Entity('tiers')
-@Check('"available" >= 0')
+@Check(CHK_TIERS_AVAILABLE, '"available" >= 0')
 export class Tier {
   @PrimaryGeneratedColumn({ type: 'int' })
   id: number;
