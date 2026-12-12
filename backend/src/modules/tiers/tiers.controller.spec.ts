@@ -8,7 +8,17 @@ describe('TiersController', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [TiersController],
-      providers: [TiersService],
+      providers: [
+        {
+          provide: TiersService,
+          useValue: {
+            create: vi.fn(),
+            findAll: vi.fn(),
+            findOne: vi.fn(),
+            update: vi.fn(),
+          },
+        },
+      ],
     }).compile();
 
     controller = module.get<TiersController>(TiersController);

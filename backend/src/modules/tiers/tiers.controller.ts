@@ -1,34 +1,64 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+} from '@nestjs/common';
+import {
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { TiersService } from './tiers.service.js';
 import { CreateTierDto } from './dto/create-tier.dto.js';
 import { UpdateTierDto } from './dto/update-tier.dto.js';
+import { TierResponseDto } from './dto/tier-response.dto.js';
 
+@ApiTags('tiers')
 @Controller('tiers')
 export class TiersController {
   constructor(private readonly tiersService: TiersService) {}
 
   @Post()
-  create(@Body() createTierDto: CreateTierDto) {
-    return this.tiersService.create(createTierDto);
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create a tier' })
+  @ApiCreatedResponse({ type: TierResponseDto })
+  @ApiConflictResponse({ description: 'Tier name already exists' })
+  async create(@Body() dto: CreateTierDto) {
+    return TierResponseDto.from(await this.tiersService.create(dto));
   }
 
   @Get()
-  findAll() {
-    return this.tiersService.findAll();
+  @ApiOperation({ summary: 'List tiers' })
+  @ApiOkResponse({ type: [TierResponseDto] })
+  async findAll() {
+    return (await this.tiersService.findAll()).map(TierResponseDto.from);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.tiersService.findOne(+id);
+  @ApiOperation({ summary: 'Get a tier by id' })
+  @ApiOkResponse({ type: TierResponseDto })
+  @ApiNotFoundResponse({ description: 'Tier not found' })
+  async findOne(@Param('id', ParseIntPipe) id: number) {
+    return TierResponseDto.from(await this.tiersService.findOne(id));
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateTierDto: UpdateTierDto) {
-    return this.tiersService.update(+id, updateTierDto);
-  }
-
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.tiersService.remove(+id);
+  @ApiOperation({ summary: 'Update a tier' })
+  @ApiOkResponse({ type: TierResponseDto })
+  @ApiNotFoundResponse({ description: 'Tier not found' })
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateTierDto,
+  ) {
+    return TierResponseDto.from(await this.tiersService.update(id, dto));
   }
 }

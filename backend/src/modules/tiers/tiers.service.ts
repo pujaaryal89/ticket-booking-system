@@ -1,26 +1,44 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Tier } from './entities/tier.entity.js';
 import { CreateTierDto } from './dto/create-tier.dto.js';
 import { UpdateTierDto } from './dto/update-tier.dto.js';
 
 @Injectable()
 export class TiersService {
-  create(createTierDto: CreateTierDto) {
-    return 'This action adds a new tier';
+  constructor(
+    @InjectRepository(Tier) private readonly tiers: Repository<Tier>,
+  ) {}
+
+  async create(dto: CreateTierDto): Promise<Tier> {
+    await this.assertNameFree(dto.name);
+    return this.tiers.save(this.tiers.create(dto));
   }
 
-  findAll() {
-    return `This action returns all tiers`;
+  findAll(): Promise<Tier[]> {
+    return this.tiers.find({ order: { id: 'ASC' } });
   }
 
-  findOne(id: number) {
-    return `This action returns a #${id} tier`;
+  async findOne(id: number): Promise<Tier> {
+    const tier = await this.tiers.findOneBy({ id });
+    if (!tier) throw new NotFoundException(`Tier ${id} not found`);
+    return tier;
   }
 
-  update(id: number, updateTierDto: UpdateTierDto) {
-    return `This action updates a #${id} tier`;
+  async update(id: number, dto: UpdateTierDto): Promise<Tier> {
+    const tier = await this.findOne(id);
+    if (dto.name && dto.name !== tier.name) await this.assertNameFree(dto.name);
+    return this.tiers.save(Object.assign(tier, dto));
   }
 
-  remove(id: number) {
-    return `This action removes a #${id} tier`;
+  private async assertNameFree(name: string) {
+    if (await this.tiers.existsBy({ name })) {
+      throw new ConflictException(`Tier "${name}" already exists`);
+    }
   }
 }
