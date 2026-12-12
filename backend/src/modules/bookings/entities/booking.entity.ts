@@ -1,4 +1,5 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
@@ -11,9 +12,12 @@ import {
 } from 'typeorm';
 import { Tier } from '../../tiers/entities/tier.entity.js';
 import { User } from '../../users/entities/user.entity.js';
-import { BookingStatus, PaymentMethod } from '../enums/booking-status.enum.js';
+import { BookingStatus } from '../enums/booking-status.enum.js';
+import { PaymentMethod } from '../enums/payment-method.enum.js';
 
 @Entity('bookings')
+@Check('CHK_bookings_quantity_positive', '"quantity" > 0')
+@Check('CHK_bookings_amount_positive', '"amount_cents" > 0')
 @Index('IDX_bookings_status_created_at', ['status', 'createdAt'])
 export class Booking {
   @PrimaryGeneratedColumn({ type: 'int' })
@@ -41,6 +45,10 @@ export class Booking {
   @Column({ name: 'tier_id', type: 'int' })
   tierId: number;
 
+  @Column({ type: 'int', default: 1 })
+  quantity: number;
+
+  /** Total charged: quantity × tier.priceCents, snapshotted at creation. */
   @Column({ name: 'amount_cents', type: 'int' })
   amountCents: number;
 
