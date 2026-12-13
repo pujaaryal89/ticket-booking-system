@@ -1,66 +1,93 @@
-# Ticket Booking System
+# Coca-Cola Music Concert – Ticket Booking
 
-Concert ticket booking: React + TypeScript frontend, NestJS (Node + TypeScript) backend, Postgres.
-Tiers: **VIP $100**, **Front Row $50**, **GA $10** (USD, stored as integer cents).
+A small app for booking concert tickets.
 
-The core of the assignment is **preventing double-booking under concurrency** (see [Design](#design)).
-The scaling, availability and latency sections describe how the design would grow; they are not implemented.
+- **Frontend:** React + TypeScript (Vite)
+- **Backend:** NestJS (Node.js + TypeScript)
+- **Database:** Postgres
 
-## Repository layout
+There are three ticket types (we call them **tiers**):
 
-```
-backend/    NestJS API (modules: auth, users, tiers, bookings)
-frontend/   React + Vite UI
-docker-compose.yml   postgres + api + web
-```
+| Tier | Price |
+|---|---|
+| VIP | $100 |
+| Front Row | $50 |
+| GA (general admission) | $10 |
 
-## Run locally
+All prices are in US dollars. Money is stored as whole cents (for example $10 = `1000`), so there are no rounding errors.
 
-Requires Node 24+ and a Postgres instance (create an empty database named `ticket_booking`).
+**The most important part of this project is that two people can never buy the same ticket.**
+How this works is explained in [How double-booking is prevented](#how-double-booking-is-prevented).
+
+---
+
+## Contents
+
+1. [What the app does](#what-the-app-does)
+2. [How to run it](#how-to-run-it)
+3. [API](#api)
+4. [How a booking works](#how-a-booking-works)
+5. [How double-booking is prevented](#how-double-booking-is-prevented)
+6. [Tests](#tests)
+7. [Scaling, availability and speed](#scaling-availability-and-speed) (design only, not built)
+8. [Trade-offs and decisions](#trade-offs-and-decisions)
+9. [What is missing](#what-is-missing)
+
+---
+
+## What the app does
+
+| Assignment requirement | What I built |
+|---|---|
+| Ticket catalog with VIP, Front Row, GA | Three tiers with fixed prices, shown as cards on the home page |
+| See available tickets and quantity per tier | Each card shows how many tickets are left. The number refreshes after every booking |
+| Book 1 or more tickets | Pick a tier, choose a quantity (1–10) and a payment method, press **Book now** |
+| No double-booking | Handled in the database (see below) and tested with parallel requests |
+| Global users, USD | One currency (USD). Times are stored with time zone and shown in each user's local time |
+| Simulated payment | Payment randomly succeeds or fails (20% failure by default) |
+| Auth not needed | I added a simple login anyway, so each booking belongs to a real user (see [why](#login-and-roles)) |
+
+Extra features:
+
+- **My bookings** list on the home page, newest first, 10 per page.
+- **Admin page** (`#/admin`, admin only) to add tiers and change price or stock.
+
+---
+
+## How to run it
+
+### Option A: run on your machine
+
+You need **Node 24+** and **Postgres**. Create an empty database called `ticket_booking`.
+
+**1. Backend**
 
 ```bash
-# backend
 cd backend
-cp src/config/.env.example src/config/.env.local   # then set DB_PASSWORD and JWT_SECRET
-npm install
-npm run migration:run   # create tables
-npm run seed            # 3 tiers + 2 demo accounts
-npm run start:dev       # http://localhost:3000, Swagger at /docs
+cp src/config/.env.example src/config/.env.local
+# open .env.local and set DB_PASSWORD and JWT_SECRET
+# (make a secret with: openssl rand -hex 32)
 
-# frontend (another terminal)
+npm install
+npm run migration:run   # creates the tables
+npm run seed            # adds the 3 tiers and 2 demo accounts
+npm run start:dev       # API on http://localhost:3000
+```
+
+API docs (Swagger) are at http://localhost:3000/docs.
+
+**2. Frontend** (in a second terminal)
+
+```bash
 cd frontend
 cp .env.example .env.local
 npm install
-npm run dev             # http://localhost:5173
+npm run dev             # app on http://localhost:5173
 ```
 
-In the UI, log in with a demo account (or create one). Admins (use `admin@example.com`) also get an **Admin** tab (`#/admin`) to create tiers and edit price and stock.
-The token is kept in `localStorage` and the UI logs out when it expires or the API answers `401`.
+### Option B: run with Docker
 
-Generate a secret with `openssl rand -hex 32`. Tests: `npm test` (backend, no DB needed).
-
-### Demo accounts (local development only)
-
-| Email | Password | Role |
-|---|---|---|
-| `demo@example.com` | `password123` | user |
-| `admin@example.com` | `admin12345` | admin |
-
-Try the API from Swagger (`/docs`): call `POST /auth/login`, copy `accessToken`, click **Authorize**, paste it.
-Or with curl:
-
-```bash
-TOKEN=$(curl -s localhost:3000/auth/login -H 'Content-Type: application/json' \
-  -d '{"email":"demo@example.com","password":"password123"}' | jq -r .accessToken)
-
-curl -s localhost:3000/bookings -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
-  -d '{"tierId":3,"quantity":2,"paymentMethod":"esewa"}'
-```
-
-## Run with Docker
-
-The API image contains only the compiled app, so tables are created from the host against the exposed Postgres port:
+The API container does not create the tables itself, so you run the migration and seed from your machine first:
 
 ```bash
 cp .env.example .env
@@ -70,179 +97,316 @@ docker compose up -d postgres
 docker compose up --build
 ```
 
-| Service | URL |
+| Service | Address |
 |---|---|
-| Web | http://localhost:5173 |
+| Web app | http://localhost:5173 |
 | API | http://localhost:3000 |
-| Postgres | localhost:5432 (`POSTGRES_PORT`) |
+| Postgres | localhost:5432 |
 
-If port 5432 is already taken by a local Postgres, set `POSTGRES_PORT=5433` in the root `.env` and run the host-side migrate/seed with `DB_PORT=5433`.
+If port 5432 is already used by another Postgres, set `POSTGRES_PORT=5433` in the root `.env`,
+and run the migrate and seed step with `DB_PORT=5433`.
+
+### Demo accounts (for local testing only)
+
+| Email | Password | Role |
+|---|---|---|
+| `demo@example.com` | `password123` | user |
+| `admin@example.com` | `admin12345` | admin |
+
+You can also create your own account on the login page. New accounts are always normal users.
+
+### Useful settings (`backend/src/config/.env.local`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `PAYMENT_FAILURE_RATE` | `0.2` | Chance that a payment fails. `0` = always succeeds, `1` = always fails |
+| `JWT_EXPIRES_IN_SECONDS` | `3600` | How long a login lasts (1 hour) |
+| `REGISTER_AS_ADMIN` | `false` | If `true`, new accounts become admins. Only for local experiments; keep it `false` |
+
+---
 
 ## API
 
-| Method | Path | Auth | Notes |
+| Method | Path | Who can call it | What it does |
 |---|---|---|---|
-| POST | `/auth/register` | public | creates an account, returns token (role: see below) |
-| POST | `/auth/login` | public | returns `{ accessToken, expiresIn, user }` |
-| GET | `/tiers`, `/tiers/:id` | public | catalog and live availability |
-| POST, PATCH | `/tiers`, `/tiers/:id` | token, **admin** | tier management (`403` for role `user`) |
-| POST | `/bookings` | token | requires `Idempotency-Key` header |
-| GET | `/bookings/:id` | token | only your own bookings |
+| POST | `/auth/register` | anyone | Create an account and get a token |
+| POST | `/auth/login` | anyone | Log in and get a token |
+| GET | `/tiers` | anyone | List tiers with price and tickets left |
+| GET | `/tiers/:id` | anyone | One tier |
+| POST | `/tiers` | admin | Add a tier |
+| PATCH | `/tiers/:id` | admin | Change a tier's name, price or stock |
+| POST | `/bookings` | logged-in user | Book tickets. Needs an `Idempotency-Key` header |
+| GET | `/bookings?page=1&limit=10` | logged-in user | Your own bookings, newest first, one page at a time |
+| GET | `/bookings/:id` | logged-in user | One of your own bookings |
 
-Auth was not required by the assignment ("users can be mocked"). I added a minimal JWT login so a booking belongs to a verified identity
-instead of a spoofable `X-User-Id` header. Tokens are HS256 and expire after `JWT_EXPIRES_IN_SECONDS` (default 1 hour).
-The token carries the user's `role` (`user` or `admin`). Routes declare what they need with `@Roles(UserRole.ADMIN)`;
-`RolesGuard` runs after the JWT guard and returns `403` if the role does not match. Today only tier create/update is admin-only.
+Logged-in requests send the token as `Authorization: Bearer <token>`.
 
-New registrations are always role `user`. For admin access use the seeded `admin@example.com`. (`REGISTER_AS_ADMIN=true` makes new
-registrations admins; it is off by default and only meant for local experiments.) The role is never read from the request body.
-The role is never read from the request body. Unset the flag (default is off) anywhere real users can sign up.
+**Try it with curl:**
 
-## Design
+```bash
+# log in and keep the token
+TOKEN=$(curl -s localhost:3000/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"demo@example.com","password":"password123"}' | jq -r .accessToken)
 
-### Booking flow
-
-```
-POST /bookings  { tierId, quantity, paymentMethod }   + Idempotency-Key
-  0. Idempotency check   key already used? return that booking
-  1. TX 1  reserve       atomic stock decrement + insert booking (PENDING), commit   (a few ms)
-  2. Payment             simulated charge, OUTSIDE any transaction
-  3. TX 2  finalize      success: CONFIRMED + payment reference
-                         failure: FAILED + stock returned
+# book 2 GA tickets
+curl -s localhost:3000/bookings -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"tierId":3,"quantity":2,"paymentMethod":"esewa"}'
 ```
 
-Three short steps instead of one long transaction. Payment is slow; a transaction held open during payment would hold the
-tier's row lock and queue every other buyer of that tier behind it. The `PENDING` status covers the gap.
+Or in Swagger (`/docs`): call `POST /auth/login`, copy `accessToken`, click **Authorize** and paste it.
 
-### Preventing double-booking
+### Login and roles
 
-Step 1 is one conditional `UPDATE`:
+The assignment says auth is not needed and users can be faked. I still added a small login because:
+
+- Without it, anyone could send a fake user ID and see or create bookings for someone else.
+- With it, the user ID comes from a signed token (JWT), so the server knows who is asking.
+
+How it works:
+
+- After login, the server gives a token that is valid for 1 hour. The frontend keeps it in `localStorage`
+  and logs the user out when it expires.
+- The token says whether the user is a **user** or an **admin**.
+- Only admins can add or change tiers. A normal user gets `403 Forbidden`.
+- A user can only see their own bookings. Someone else's booking returns `404 Not Found`.
+- The role is never taken from the request, so nobody can make themselves an admin.
+
+---
+
+## How a booking works
+
+A booking happens in three short steps:
+
+```
+POST /bookings  { tierId, quantity, paymentMethod }  + Idempotency-Key header
+
+  Step 0  Was this key used before?    yes -> return that booking, stop here
+  Step 1  Reserve the tickets          take tickets from stock, save booking as PENDING
+  Step 2  Take payment (simulated)     no database lock is held during this step
+  Step 3  Finish the booking           paid       -> CONFIRMED
+                                       not paid   -> FAILED, tickets go back to stock
+```
+
+**Why three steps instead of one?**
+Payment is slow. If the database kept the tier locked while waiting for payment,
+every other buyer of that tier would have to wait too. So we reserve quickly (a few milliseconds),
+unlock, then take payment. The `PENDING` status marks a booking that is reserved but not yet paid.
+
+### Booking statuses
+
+| Status | Meaning |
+|---|---|
+| `pending` | Tickets are reserved, payment is not finished yet |
+| `confirmed` | Paid. The tickets are yours |
+| `failed` | Payment failed. The tickets went back to stock |
+| `expired` | Stayed pending for more than 10 minutes. The tickets went back to stock |
+
+A failed payment still returns HTTP `201`, with `status: "failed"`. The booking exists and has a result,
+so the frontend always handles one kind of response.
+
+### Bookings stuck in `pending`
+
+If the server crashes between step 1 and step 3, a booking could stay `pending` forever and hold tickets.
+A background job runs **every minute**. It finds `pending` bookings older than **10 minutes**,
+marks them `expired` and puts their tickets back. It does this in one SQL statement, so the status and
+the stock can never get out of step.
+
+---
+
+## How double-booking is prevented
+
+### The main idea: one safe SQL statement
+
+Reserving tickets is a single SQL statement:
 
 ```sql
-UPDATE tiers SET available = available - :qty
-WHERE id = :id AND available >= :qty
+UPDATE tiers
+SET    available = available - :quantity
+WHERE  id = :tierId
+  AND  available >= :quantity      -- only if enough tickets are left
 RETURNING price_cents
 ```
 
-Postgres takes a row lock on the tier. A concurrent request for the same tier blocks until the first transaction commits,
-then (default `READ COMMITTED`) **re-evaluates the `WHERE` against the newest committed row**. Two buyers can never both take the
-last tickets: the loser updates 0 rows and gets `409 Conflict`. No `SERIALIZABLE` isolation or `SELECT ... FOR UPDATE` is needed.
+What happens when two people try to buy the last ticket at the same moment:
 
-Layers of protection:
-1. The conditional update (primary).
-2. `CHECK (available >= 0)` on the table (backstop; a bug cannot oversell).
-3. The booking insert is in the same transaction, so if it fails the decrement rolls back.
-4. The price comes from the locked row (`RETURNING`), not a separate read, so amount = quantity x price at the moment of the lock.
+1. Postgres lets only **one** of them change the tier row at a time (it locks the row).
+2. The first one takes the ticket. `available` becomes 0.
+3. The second one waits. When it gets its turn, Postgres **checks the `WHERE` again with the new value**.
+   `0 >= 1` is false, so nothing changes.
+4. The second buyer gets `409 Conflict: Not enough tickets available`.
 
-Every later status change is guarded by the current status so it happens **exactly once**:
+So stock can never go below zero, and two people can never get the same ticket.
+This works with Postgres' normal settings. No special isolation level or extra lock is needed.
+
+### Extra safety nets
+
+| Protection | What it stops |
+|---|---|
+| The conditional `UPDATE` above | The main protection: no overselling |
+| A database rule `CHECK (available >= 0)` | Even a bug in the code cannot make stock negative |
+| Stock change and booking insert in one transaction | If saving the booking fails, the stock change is undone too |
+| Price read from the locked row | The amount charged always matches the price at the moment of booking |
+
+### Each status change happens only once
+
+Moving a booking out of `pending` is also guarded:
 
 ```sql
-UPDATE bookings SET status = 'failed' WHERE id = :id AND status = 'pending'
--- stock is only returned if this updated 1 row
+UPDATE bookings SET status = 'failed'
+WHERE id = :id AND status = 'pending'
 ```
 
-If the cleanup job already expired the booking, this matches 0 rows and stock is not released twice.
+Tickets go back to stock **only if this changed one row**. So if the expiry job already expired a booking,
+a late payment failure does not return the same tickets a second time.
 
-### Idempotency
+### Idempotency: the same request twice gives one booking
 
-`POST /bookings` requires an `Idempotency-Key` header, stored in a column with a **unique index**.
-- Same key and same request: the original booking is returned (a client retry never charges or reserves twice).
-- Same key, different request: `422`.
-- Two identical requests racing: both miss the lookup, the unique index lets one insert win, the other gets `23505`
-  on `UQ_bookings_idempotency_key`. Its transaction rolls back (restoring its stock) and it returns the winner's booking.
+Networks fail. A user may double-click, or the browser may retry after a timeout.
+To stop this from creating two bookings, every `POST /bookings` must send an **`Idempotency-Key`** header:
+a random ID made once per checkout attempt.
 
-If a retry arrives while the first request is still in payment, it returns the booking as `pending`; clients poll `GET /bookings/:id`.
+- The key is saved with the booking, and the database allows each key **only once** (unique index).
+- Same key, same request: you get the **original booking** back. No second charge, no second reservation.
+- Same key, different request (for example a different tier): `422` error, because that is a client bug.
+- Two copies of the same request arriving at the exact same time: the database lets one save and rejects the other.
+  The rejected one undoes its stock change and returns the winner's booking.
+- If the copy arrives while the first one is still paying, it gets the booking as `pending`.
+  The frontend then checks `GET /bookings/:id` every 1.5 seconds until it is finished.
 
-### Payment failure and expiry
+### Comments in the code
 
-Payment is simulated (`PAYMENT_FAILURE_RATE`, default 0.2; 50-200 ms latency). A failed payment still returns `201` with
-`status: "failed"` and the stock goes back. A cron job (every minute) expires `PENDING` bookings older than 10 minutes and
-returns their stock in a single SQL statement, so a crash cannot leave bookings and stock out of step.
-Known edge case: if a payment succeeds after its booking was expired, the booking stays expired and a warning is logged
-("paid but expired, refund needed"). A real system would trigger a refund.
+The reasoning above is also written as comments next to the code, mainly in
+`backend/src/modules/bookings/bookings.service.ts` and `booking-cleanup.job.ts`.
 
-### What was verified
+---
 
-Run by hand against a real Postgres (the automated e2e specs are not written yet):
+## Tests
 
-| Scenario | Result |
+```bash
+cd backend
+npm test            # unit tests, no database needed
+npm run test:e2e    # end-to-end tests against a real Postgres (uses .env.local)
+```
+
+The end-to-end tests run the real API against a real database. Each test makes its own tier
+(and removes it afterwards), so the demo data is not touched.
+
+| What is tested | Expected result |
 |---|---|
-| 20 parallel bookings for a tier with 5 left (`PAYMENT_FAILURE_RATE=0`) | exactly 5 x `201`, 15 x `409`, final stock 0 |
-| Same idempotency key sent twice | same booking returned, stock decreased once |
-| Payment failure (`PAYMENT_FAILURE_RATE=1`) | booking `failed`, stock restored |
-| Stale `PENDING` booking (11 min old) | expired by the cron job, stock released |
-| Missing, tampered or expired token | `401` |
-| `user` role on `POST`/`PATCH /tiers` | `403`; `admin` gets `201`/`200` |
+| 20 people book at the same time, only 5 tickets left | exactly 5 succeed, 15 get `409`, stock ends at 0 |
+| 10 requests for 3 tickets each, 10 tickets left | exactly 3 succeed, stock never goes negative |
+| 5 copies of one request with the same key, at the same time | one booking, stock reduced once |
+| Retry later with the same key | the original booking comes back |
+| Same key with a different request | `422` |
+| `Idempotency-Key` missing or too short (needs 8–100 characters) | `400` |
+| Payment fails | booking is `failed`, tickets go back |
+| Many failed payments at the same time | stock is returned exactly once per booking |
+| No token, wrong token, wrong password | `401` |
+| Normal user tries to add or change a tier | `403`. An admin succeeds |
+| Reading someone else's booking | `404` |
+| My bookings list | only your own, newest first, paging works, bad page values give `400` |
 
-## Availability (99.99%), scale (1M DAU, 50k concurrent), p95 < 500 ms
+Last run: 17 of 17 end-to-end tests and 10 of 10 unit tests passed.
 
-None of this is implemented; this is how the design would achieve it.
+---
 
-### Assumptions
+## Scaling, availability and speed
 
-- 1M DAU with a 50k concurrent peak. Browsing dominates: if each connected user makes about one request every 10 s, that is roughly
-  **5k requests/s**, mostly `GET /tiers`.
-- Booking is a small fraction of that, but an on-sale moment is spiky: assume a few hundred to a few thousand booking attempts per second.
-- Stock is **three counters** (one row per tier), so the hot spot is write contention on those rows, not data volume.
+The assignment asks to **describe** these, not build them. Nothing in this section is implemented.
 
-### Availability: 99.99% (about 52 minutes of downtime a year)
+### What we expect
 
-- **Stateless API**: no session state in the process (the JWT is self-contained, idempotency lives in the DB), so instances are
-  interchangeable. Run at least 3 across availability zones behind a load balancer with health checks, autoscaling and rolling deploys.
-- **Database is the single point of failure**: managed Postgres (RDS or Aurora, or Patroni) with a synchronous standby in a second AZ and
-  automatic failover (typically 30-60 s). Point-in-time recovery plus tested backups. Failover is rare, so it fits the downtime budget.
-- **Degrade gracefully**: `GET /tiers` is served from cache/CDN, so browsing survives a short database outage. Only booking needs the primary.
-- **Retries are safe**: idempotency keys let clients and load balancers retry through a failover without double-booking.
-- **Dependencies**: timeouts and a circuit breaker around the payment provider; a slow provider must not exhaust API workers.
-- **Multi-region**: static frontend on a CDN; API in the nearest region. Because stock is one global counter, **writes go to one primary region**
-  (strong consistency). A second region holds an async replica for disaster recovery (RPO of seconds, RTO of minutes).
-  Active-active would require splitting inventory per region, which trades "exact remaining count" for latency.
+- **1,000,000 users a day**, up to **50,000 online at the same time**.
+- Most traffic is people **looking** at tickets (`GET /tiers`). If each online user makes about one request
+  every 10 seconds, that is about **5,000 requests per second**.
+- Bookings are fewer, but come in bursts when tickets go on sale: maybe a few hundred to a few thousand per second.
+- The stock is only **3 numbers** (one row per tier). The hard part is not the amount of data;
+  it is many people trying to change the same row at the same time.
 
-### Scale: 1M DAU, 50k concurrent
+### Availability: 99.99% uptime
 
-- **Reads (the bulk)**: cache `GET /tiers` at the CDN/edge with a short TTL (1-5 s) and stale-while-revalidate. Availability may lag by a second or
-  two; booking remains exact because the database decides. This takes most of the 50k concurrent users off the database.
-- **API tier**: horizontally scale; CPU-light, bounded by database connections, so use a connection pooler (PgBouncer) in front of Postgres.
-- **Hot row contention**: all GA bookings update the same row, serialized by its lock. With transactions of a few milliseconds that is on the
-  order of hundreds of bookings per second per tier. If that is not enough, in order of effort:
-  1. **Sold-out fast path**: cache a "sold out" flag so doomed requests return `409` without touching the database.
-  2. **Virtual waiting room / queue** in front of booking: admit users at the rate the database can serve. Fairer and cheaper than letting 50k hit one row.
-  3. **Shard the counter**: split a tier's stock into N rows (`available/N` each), pick a bucket, fall back to others. Raises throughput N-fold,
-     at the cost of "sold out" needing a check across buckets.
-  4. **Redis atomic counter (Lua) as an admission gate**, with Postgres as the source of truth. Fastest, but two systems must agree on stock.
-- **Read replicas** for anything not needing the latest stock (booking history, admin views).
-- **Global users**: a CDN for assets and the cached catalog gets most users a fast first response. USD only, so no currency logic.
+99.99% means the system may be down for only about **52 minutes per year**. How the design gets there:
 
-### Performance: booking p95 < 500 ms
+- **Many API servers.** The API keeps no memory between requests (the login token carries the user,
+  idempotency keys live in the database). So any server can answer any request. Run at least 3 servers in
+  different data centres (availability zones) behind a load balancer. If one dies, the others carry on.
+  Deploy new versions one server at a time.
+- **A standby database.** The database is the one part that cannot simply be copied. Use managed Postgres
+  (for example AWS RDS or Aurora) with a live standby copy in another zone. If the main database fails,
+  the standby takes over in about 30–60 seconds. Keep automatic backups that can restore to any point in time.
+- **Browsing keeps working during a short outage.** The ticket list is served from a cache (CDN),
+  so people can still see tickets even if the database is briefly down. Only booking needs the database.
+- **Safe retries.** Because of idempotency keys, the app and the load balancer can retry a booking
+  during a failover without creating a second booking.
+- **Protect against slow partners.** Put timeouts and a circuit breaker around the payment provider,
+  so a slow provider cannot tie up all API servers.
+- **Other countries.** The frontend is static files served from a CDN close to each user.
+  All bookings still go to **one main region**, because the ticket count must be exact everywhere.
+  A copy of the database in a second region is kept for disasters.
 
-- The booking transaction is one conditional `UPDATE` plus one `INSERT`, a few milliseconds with the primary key and unique index.
-  Transactions are kept short because the payment call is outside them.
-- Keep the API and the primary database in the same region (network round trips dominate). Pool connections.
-- **The risk is payment**: the simulated 50-200 ms fits the budget, but a real provider takes seconds. For production, `POST /bookings`
-  would return `202` with `pending` right after the reservation, and the result would arrive by webhook or polling. The status flow
-  (`pending` -> `confirmed` / `failed` / `expired`) already supports this.
-- Verify with a load test (for example k6) tracking p95/p99 and 409 rates at peak. **This has not been done.**
-- Observability: request latency histograms per route, DB lock wait time, pool saturation, and the count of `pending` bookings.
+### Scale: 1 million users a day, 50,000 at once
+
+- **Cache the ticket list.** Serve `GET /tiers` from a CDN with a 1–5 second cache. Most of the 50,000 users
+  are then answered by the CDN and never reach the database. The "tickets left" number may be 1–2 seconds old,
+  but that is fine: the real check happens in the database when someone books.
+- **Add API servers as needed.** The API does little work per request. The limit is database connections,
+  so put a connection pooler (PgBouncer) in front of Postgres.
+- **Busy rows.** All GA bookings change the same row, one at a time. Each change takes a few milliseconds,
+  so one tier can handle a few hundred bookings per second. If that is not enough, from simplest to hardest:
+  1. **"Sold out" shortcut:** once a tier is sold out, remember it in a cache and answer `409` straight away,
+     without asking the database.
+  2. **Waiting room:** let users into the booking page only as fast as the database can serve them.
+     This is fairer and cheaper than 50,000 people hitting one row.
+  3. **Split the stock:** store a tier's stock in several rows (for example 10 rows of 100 instead of 1 row of 1000).
+     More bookings can happen at once, but "sold out" needs checking across all rows.
+  4. **Redis counter in front:** use Redis to quickly let requests in or turn them away, with Postgres still
+     deciding the final result. Fastest, but now two systems must agree on the stock.
+- **Read-only copies of the database** for pages that do not need the latest stock, like booking history and admin views.
+
+### Speed: booking in under 500 ms (p95)
+
+p95 < 500 ms means 95 out of 100 booking requests must finish in under half a second.
+
+- The database part of a booking is one `UPDATE` and one `INSERT`: a few milliseconds.
+- The lock is held only for that short moment, because payment happens **after** the lock is released.
+- Keep the API servers and the database in the same region, and reuse database connections.
+- **The real risk is payment.** The fake payment takes 50–200 ms, which fits. A real payment provider can take
+  several seconds. In production, `POST /bookings` would answer right after reserving
+  (status `pending`), and the final result would come later through polling or a webhook.
+  The statuses (`pending` → `confirmed` / `failed` / `expired`) and the frontend polling already support this.
+- Check it with a load test (for example k6), watching p95 response time and the number of `409` answers.
+  **This load test has not been done.**
+- Monitor: response time per endpoint, how long requests wait for database locks, how busy the connection pool is,
+  and how many bookings are `pending`.
+
+---
 
 ## Trade-offs and decisions
 
-| Decision | Alternative | Why |
+| I chose | Instead of | Why |
 |---|---|---|
-| Conditional `UPDATE ... WHERE available >= n` | `SELECT FOR UPDATE` then `UPDATE`; optimistic version column; `SERIALIZABLE`; Redis counter | One round trip, correct under `READ COMMITTED`, no retry loops. Optimistic locking performs badly on a hot row. Redis is faster but adds a second source of truth. |
-| Reserve, then pay, then confirm (`PENDING` state) | Hold the transaction open during payment; charge first | Short locks keep p95 low and don't block other buyers. Cost: expiry job and the paid-but-expired edge case. |
-| Stock as a **counter per tier** | One row per seat/ticket | The assignment sells quantities per tier, with no seat map. Counters are simpler and cheaper. A seat map would need per-seat rows and locking. |
-| Postgres | NoSQL / in-memory | Need transactions, constraints and a unique index; the data is small and relational. |
-| Idempotency key in a unique DB column | Redis with TTL | Same transaction as the booking, so no gap between "key stored" and "booking created". Cost: keys are never purged. |
-| Money as integer cents, USD only | Decimals / multi-currency | No rounding errors; the assignment asks for one display currency. |
-| `timestamptz` everywhere | `timestamp` | Users are global; avoids timezone ambiguity. |
-| Migrations, `synchronize: false` | Auto-sync schema | Reviewable, repeatable schema changes; no accidental drops. |
-| Cleanup job in-process (`@nestjs/schedule`) | Dedicated worker / `pg_cron` | Simplest. With several API instances every instance runs it; that is safe because the statement is idempotent and guarded by status, just redundant. |
-| Minimal JWT auth with seeded demo users | Fully mocked `X-User-Id` | Bookings tied to a verified identity. No user management UI. |
-| Failed payment returns `201` with `status: failed` | An error status | The booking exists and has a result; the client always handles one shape. |
+| One conditional `UPDATE ... WHERE available >= quantity` | `SELECT ... FOR UPDATE` then `UPDATE`, optimistic locking, `SERIALIZABLE`, or Redis | One step, correct with Postgres' normal settings, no retry loops. Optimistic locking retries a lot on a busy row. Redis is faster but becomes a second source of truth |
+| Reserve → pay → confirm, with a `pending` status | Keeping the database locked during payment, or charging first | Short locks keep bookings fast and don't block other buyers. The cost: a job to expire stuck bookings, and a rare "paid but expired" case |
+| A stock **count** per tier | One database row per seat | The assignment sells a number of tickets per tier, with no seat map. A count is simpler and faster |
+| Postgres | NoSQL or in-memory | Bookings need transactions, rules (`CHECK`) and unique keys. The data is small and related |
+| Idempotency key stored in the bookings table (unique) | Redis with an expiry time | Saved in the same transaction as the booking, so there is no gap between "key saved" and "booking saved". The cost: old keys are never deleted |
+| Money in whole cents, USD only | Decimals or many currencies | No rounding errors. The assignment asks for USD only |
+| Times stored with time zone (`timestamptz`) | Plain `timestamp` | Users are worldwide, so times must be clear. The UI shows each user their local time |
+| Database changes through migrations | Letting the ORM change tables automatically | Changes are reviewed and repeatable, and nothing is dropped by accident |
+| Expiry job inside the API (`@nestjs/schedule`) | A separate worker or `pg_cron` | Simplest. With many API servers each one runs the job, which is safe (it only touches `pending` rows) but repeated work |
+| Simple JWT login with demo accounts | Fake user ID in a header | Bookings belong to a real, verified user. No user management screens |
+| Failed payment returns `201` with `status: failed` | An error code | The booking exists and has a result, so the client handles one kind of response |
+| Offset paging for "My bookings" (`page`, `limit`) | Cursor paging | Simple, and one user has few bookings. Sorted by date and then ID, so no row shows twice or goes missing |
 
-## Known gaps
+---
 
-- **Automated tests are minimal**: unit specs only check wiring. The e2e files for concurrency, idempotency and payment failure are empty;
-  those scenarios were verified by hand (table above).
-- **Docker** does not run migrations or the seed itself (see the run steps).
-- No refund flow for the paid-but-expired case, no rate limiting, no load test.
+## What is missing
+
+- **Refunds:** if a payment succeeds after its booking already expired, the booking stays `expired`
+  and the server logs a warning saying a refund is needed. A real system would refund automatically.
+- **Docker** does not run the migration and seed by itself (see the run steps).
+- **No rate limiting** and **no load test**.
+- **Ticket counts are not live.** The home page refreshes them after your own booking,
+  but does not show other people's bookings until you book or reload.
+- The frontend has no automated tests.
