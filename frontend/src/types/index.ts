@@ -1,0 +1,29 @@
+// Shapes returned by the backend API. Money is always in integer cents (USD).
+
+export interface Tier {
+  id: number;
+  name: string;
+  priceCents: number;
+  available: number;
+}
+
+export type PaymentMethod = 'esewa' | 'khalti';
+
+export type BookingStatus = 'pending' | 'confirmed' | 'failed' | 'expired';
+
+export interface CreateBookingRequest {
+  tierId: number;
+  quantity: number;
+  paymentMethod: PaymentMethod;
+}
+
+export interface Booking {
+  id: number;
+  tierId: number;
+  quantity: number;
+  amountCents: number;
+  status: BookingStatus;
+  paymentMethod: PaymentMethod;
+  paymentReference: string | null;
+  createdAt: string;
+}

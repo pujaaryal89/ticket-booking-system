@@ -1,3 +1,6 @@
+import { BookingPage } from './pages/BookingPage';
+import './styles.css';
+
 export default function App() {
-  return <h1>Ticket Booking</h1>;
+  return <BookingPage />;
 }
