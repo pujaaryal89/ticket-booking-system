@@ -78,6 +78,25 @@ export class BookingsService {
     return this.finalize(booking, result);
   }
 
+  /**
+   * One page of the caller's own bookings, newest first, plus the total count.
+   * userId comes from the JWT, so a user can never list someone else's
+   * bookings. Offset paging is fine for a per-user list (a user has few
+   * bookings); id breaks ties so rows never repeat or vanish between pages.
+   */
+  findPageForUser(
+    userId: number,
+    page: number,
+    limit: number,
+  ): Promise<[Booking[], number]> {
+    return this.bookings.findAndCount({
+      where: { userId },
+      order: { createdAt: 'DESC', id: 'DESC' },
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+  }
+
   async findOne(id: number, userId: number): Promise<Booking> {
     const booking = await this.bookings.findOneBy({ id, userId });
     if (!booking) throw new NotFoundException(`Booking ${id} not found`);
