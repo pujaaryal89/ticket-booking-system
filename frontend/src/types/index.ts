@@ -27,3 +27,25 @@ export interface Booking {
   paymentReference: string | null;
   createdAt: string;
 }
+
+export type Role = 'user' | 'admin';
+
+export interface AuthUser {
+  id: number;
+  email: string;
+  name: string;
+  role: Role;
+}
+
+export interface AuthResponse {
+  accessToken: string;
+  /** Token lifetime in seconds. */
+  expiresIn: number;
+  user: AuthUser;
+}
+
+export interface TierInput {
+  name: string;
+  priceCents: number;
+  available: number;
+}

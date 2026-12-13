@@ -1,7 +1,6 @@
-export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+import { clearSession, loadSession } from '../auth/session';
 
-// Users are mocked (no auth). Every request acts as this seeded demo user.
-export const DEMO_USER_ID = import.meta.env.VITE_DEMO_USER_ID ?? '1';
+export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
 /** Error carrying the HTTP status and the backend's `message`. */
 export class ApiError extends Error {
@@ -14,20 +13,34 @@ export class ApiError extends Error {
   }
 }
 
+// Called when the server rejects our token (expired or invalid) so the UI can
+// return to the login screen.
+let onUnauthorized: (() => void) | null = null;
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler;
+}
+
 export async function request<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
+  const session = loadSession();
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
-      'X-User-Id': DEMO_USER_ID,
+      ...(session && { Authorization: `Bearer ${session.token}` }),
       ...init.headers,
     },
   });
 
   if (!res.ok) {
+    // A 401 while we held a token means it is no longer valid. (A 401 from the
+    // login form has no session and is just a "wrong password" message.)
+    if (res.status === 401 && session) {
+      clearSession();
+      onUnauthorized?.();
+    }
     // The backend's exception filter returns { statusCode, message, ... };
     // message can be a string or a list of validation errors.
     const body = await res.json().catch(() => null);

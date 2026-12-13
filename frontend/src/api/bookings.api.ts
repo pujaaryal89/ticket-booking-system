@@ -16,3 +16,7 @@ export function createBooking(
     body: JSON.stringify(body),
   });
 }
+
+export function fetchBooking(id: number): Promise<Booking> {
+  return request<Booking>(`/bookings/${id}`);
+}

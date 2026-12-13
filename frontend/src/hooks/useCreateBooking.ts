@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { createBooking } from '../api/bookings.api';
+import { useEffect, useRef, useState } from 'react';
+import { createBooking, fetchBooking } from '../api/bookings.api';
 import type { Booking, CreateBookingRequest } from '../types';
 
 export function useCreateBooking() {
@@ -11,6 +11,27 @@ export function useCreateBooking() {
   // is replaced only once the server has answered (success or business error),
   // so a double click or a retry after a timeout cannot book twice.
   const keyRef = useRef<string>(crypto.randomUUID());
+
+  // A retry that arrives while the first request is still in payment returns
+  // the booking as `pending`. Poll until the server settles it.
+  const pendingId = booking?.status === 'pending' ? booking.id : null;
+  useEffect(() => {
+    if (pendingId === null) return;
+    let tries = 0;
+    const timer = setInterval(async () => {
+      tries += 1;
+      try {
+        const latest = await fetchBooking(pendingId);
+        if (latest.status !== 'pending' || tries >= 20) {
+          clearInterval(timer);
+          setBooking(latest);
+        }
+      } catch {
+        clearInterval(timer); // give up quietly; the user can reload
+      }
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [pendingId]);
 
   async function submit(body: CreateBookingRequest) {
     if (submitting) return;
