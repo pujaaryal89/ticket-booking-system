@@ -74,7 +74,9 @@ docker compose up --build
 |---|---|
 | Web | http://localhost:5173 |
 | API | http://localhost:3000 |
-| Postgres | localhost:5432 |
+| Postgres | localhost:5432 (`POSTGRES_PORT`) |
+
+If port 5432 is already taken by a local Postgres, set `POSTGRES_PORT=5433` in the root `.env` and run the host-side migrate/seed with `DB_PORT=5433`.
 
 ## API
 
