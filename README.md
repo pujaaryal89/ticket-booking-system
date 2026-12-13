@@ -403,10 +403,107 @@ p95 < 500 ms means 95 out of 100 booking requests must finish in under half a se
   several seconds. In production, `POST /bookings` would answer right after reserving
   (status `pending`), and the final result would come later through polling or a webhook.
   The statuses (`pending` → `confirmed` / `failed` / `expired`) and the frontend polling already support this.
-- Check it with a load test (for example k6), watching p95 response time and the number of `409` answers.
-  **This load test has not been done.**
-- Monitor: response time per endpoint, how long requests wait for database locks, how busy the connection pool is,
-  and how many bookings are `pending`.
+- Prove it with a load test and good monitoring (next section).
+
+### Load testing and monitoring (plan)
+
+**Not built yet.** This is how I would check the 50,000-users and p95 < 500 ms goals.
+Four open-source tools, each with one job:
+
+| Tool | Its job | In this project |
+|---|---|---|
+| **k6** | Creates fake traffic | Simulates thousands of users browsing tiers and booking at the same time |
+| **Prometheus** | Collects numbers over time (metrics) | Request count, response times, errors, database connections, `pending` bookings |
+| **Tempo** | Stores traces: the path of one request, step by step | Shows where a slow booking spent its time: waiting for the lock, the SQL, or the payment |
+| **Grafana** | Dashboards on top of all of them | One screen with k6 results, Prometheus metrics and Tempo traces side by side |
+
+**How they connect**
+
+```
+k6 (fake users) ──HTTP──▶ API ──SQL──▶ Postgres
+      │                    │              │
+      │ test results       │ metrics      │ metrics (postgres_exporter)
+      ▼                    ▼              ▼
+             Prometheus  ◀───────────────┘
+                   │
+API ──traces (OpenTelemetry)──▶ Tempo
+                   │              │
+                   ▼              ▼
+                 Grafana  (dashboards + alerts)
+```
+
+What would be added to the code:
+
+- **Metrics:** a `/metrics` endpoint on the API (for example with `prom-client`) for Prometheus to read.
+  Useful numbers: request time per route, number of `201` / `409` / `5xx` answers, and bookings by status.
+- **Database metrics:** `postgres_exporter` next to Postgres, to see connections in use and time spent waiting for locks.
+- **Traces:** OpenTelemetry in the NestJS app. Every request gets a trace with a span for each step
+  (reserve, payment, finish), sent to Tempo. A slow request in Grafana links straight to its trace.
+
+**Example k6 test:** an on-sale rush where everyone tries to book GA.
+
+```js
+// load/booking-rush.js   run with: k6 run load/booking-rush.js
+import http from 'k6/http';
+import { check } from 'k6';
+import { uuidv4 } from 'https://jslib.k6.io/k6-utils/1.4.0/index.js';
+
+export const options = {
+  stages: [
+    { duration: '1m', target: 5000 },  // ramp up to 5,000 users
+    { duration: '3m', target: 5000 },  // stay there
+    { duration: '1m', target: 0 },     // ramp down
+  ],
+  thresholds: {
+    'http_req_duration{name:book}': ['p(95)<500'], // the goal: p95 under 500 ms
+    'http_req_failed{name:book}': ['rate<0.01'],   // under 1% real errors (409 sold out is expected, not an error)
+  },
+};
+
+const API = __ENV.API_URL || 'http://localhost:3000';
+const TOKEN = __ENV.TOKEN; // a token from POST /auth/login
+
+export default function () {
+  http.get(`${API}/tiers`, { tags: { name: 'tiers' } });
+
+  const res = http.post(
+    `${API}/bookings`,
+    JSON.stringify({ tierId: 3, quantity: 1, paymentMethod: 'esewa' }),
+    {
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${TOKEN}`,
+        'Idempotency-Key': uuidv4(), // new key per booking attempt
+      },
+      tags: { name: 'book' },
+      responseCallback: http.expectedStatuses(201, 409), // 409 = sold out, that's fine
+    },
+  );
+  check(res, { 'booked or sold out': (r) => r.status === 201 || r.status === 409 });
+}
+```
+
+k6 can send its results to Prometheus (`k6 run -o experimental-prometheus-rw ...`), so the fake traffic
+and the server's own numbers show up on the same Grafana dashboard.
+
+**Tests to run**
+
+| Test | What it shows |
+|---|---|
+| **Browsing load:** 50,000 users only reading `GET /tiers` | The cache and API servers can handle normal traffic |
+| **On-sale rush:** thousands booking one tier at once | p95 stays under 500 ms on the busiest row. After the test, tickets sold + tickets left = starting stock (no overselling) |
+| **Slow payment:** set the fake payment to take 2–3 seconds | The lock is not held during payment, so other bookings stay fast |
+| **Long run (soak):** medium traffic for 1–2 hours | No memory leaks, no growing number of `pending` bookings |
+
+**What to watch in Grafana, and when to alert**
+
+| Signal | Alert when |
+|---|---|
+| p95 of `POST /bookings` | Above 500 ms for 5 minutes |
+| `5xx` errors | Above 1% of requests |
+| Database connections in use | Above 80% of the pool |
+| Time waiting for row locks | Rising steadily (a hot tier row) |
+| Bookings in `pending` | Growing (payment slow or the expiry job not running) |
 
 ---
 
@@ -434,7 +531,7 @@ p95 < 500 ms means 95 out of 100 booking requests must finish in under half a se
 - **Refunds:** if a payment succeeds after its booking already expired, the booking stays `expired`
   and the server logs a warning saying a refund is needed. A real system would refund automatically.
 - **Docker** does not run the migration and seed by itself (see the run steps).
-- **No rate limiting** and **no load test**.
+- **No rate limiting.** No load test and no metrics or tracing yet (the plan is in [Load testing and monitoring](#load-testing-and-monitoring-plan)).
 - **Ticket counts are not live.** The home page refreshes them after your own booking,
   but does not show other people's bookings until you book or reload.
 - The frontend has no automated tests.
