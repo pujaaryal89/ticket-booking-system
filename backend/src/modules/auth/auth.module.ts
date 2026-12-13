@@ -8,6 +8,7 @@ import { User } from '../users/entities/user.entity.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
+import { RolesGuard } from './roles.guard.js';
 
 @Module({
   imports: [
@@ -27,6 +28,8 @@ import { JwtAuthGuard } from './jwt-auth.guard.js';
     AuthService,
     // Global guard: every route needs a token unless marked @Public().
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    // Second guard (order matters): checks @Roles() using the user set above.
+    { provide: APP_GUARD, useClass: RolesGuard },
   ],
 })
 export class AuthModule {}

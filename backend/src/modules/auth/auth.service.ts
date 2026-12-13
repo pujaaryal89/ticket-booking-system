@@ -35,13 +35,14 @@ export class AuthService {
     if (await this.users.existsBy({ email })) {
       throw new ConflictException('Email already registered');
     }
-    // Role is never taken from the request: self-registration is always USER.
+    // Role is never taken from the request body. It comes from server config
+    // (USER unless REGISTER_AS_ADMIN=true, a temporary dev convenience).
     const user = await this.users.save(
       this.users.create({
         email,
         name: dto.name,
         passwordHash: await bcrypt.hash(dto.password, BCRYPT_ROUNDS),
-        role: UserRole.USER,
+        role: this.cfg.registerAsAdmin ? UserRole.ADMIN : UserRole.USER,
       }),
     );
     return this.toResponse(user);
