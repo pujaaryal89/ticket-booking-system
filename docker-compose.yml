@@ -20,7 +20,7 @@ services:
   api:
     build: ./backend
     env_file:
-      - path: ./backend/.env.local
+      - path: ./backend/src/config/.env.local
         required: false
     environment:
       DB_HOST: postgres # override: inside compose the DB is reachable as "postgres", not localhost

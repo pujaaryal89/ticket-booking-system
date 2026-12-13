@@ -33,8 +33,10 @@ Requires Node 24+ and a Postgres instance.
 ```bash
 # backend
 cd backend
-cp .env.example .env.local
+cp src/config/.env.example src/config/.env.local
 npm install
+npm run migration:run   # create tables
+npm run seed            # tiers + demo user (X-User-Id: 1)
 npm run start:dev
 
 # frontend (another terminal)
