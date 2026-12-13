@@ -118,7 +118,7 @@ a:focus-visible {
 
 /* ---------- Layout ---------- */
 .page {
-  max-width: 760px;
+  max-width: 960px;
   margin: 0 auto;
   padding: 24px 16px 48px;
 }
@@ -158,7 +158,7 @@ a:focus-visible {
   display: flex;
   align-items: center;
   gap: 20px;
-  max-width: 760px;
+  max-width: 960px;
   margin: 0 auto;
   padding: 10px 16px;
 }
@@ -291,37 +291,95 @@ a:focus-visible {
 }
 
 .tier-card {
+  /* Each theme below sets its own accent colours. */
+  --accent: var(--primary);
+  --accent-soft: var(--primary-soft);
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 6px;
   text-align: left;
-  padding: 18px;
+  padding: 24px 18px 18px;
   border-radius: var(--radius);
   box-shadow: var(--shadow);
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s,
+    border-color 0.15s;
+}
+
+/* Coloured strip along the top of the card */
+.tier-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 6px;
+  background: var(--accent);
 }
 
 .tier-card:hover:not(:disabled) {
-  border-color: var(--primary);
+  border-color: var(--accent);
+  transform: translateY(-2px);
 }
 
 .tier-card.selected {
-  background: var(--primary-soft);
-  border-color: var(--primary);
-  box-shadow: 0 0 0 2px var(--primary);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.tier-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .tier-name {
   font-weight: 600;
+  font-size: 1.05rem;
+  margin-top: 4px;
 }
 
 .tier-price {
   font-size: 1.6rem;
-  font-weight: 700;
+  font-weight: 800;
+  color: var(--accent); /* same colour as the tier's tag */
+}
+
+.tier-perks {
+  font-size: 0.85rem;
+  color: var(--muted);
+  min-height: 2.5em; /* keeps the stock line aligned across cards */
 }
 
 .tier-stock {
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+/* Standard (GA): the site blue */
+.tier-standard {
+  --accent: var(--primary);
+  --accent-soft: var(--primary-soft);
+}
+
+/* Plus (Front Row): Coca-Cola red */
+.tier-plus {
+  --accent: #e41e2b;
+  --accent-soft: #fdecee;
+}
+
+/* Premium (VIP): gold tag and strip on the normal white card */
+.tier-premium {
+  --accent: #b7791f;
+  --accent-soft: #fdf3dc;
 }
 
 .tier-stock.sold-out {
@@ -432,6 +490,94 @@ legend {
 
 .admin-create {
   margin-top: 16px;
+}
+
+/* ---------- My bookings ---------- */
+.my-bookings {
+  margin-top: 40px;
+}
+
+.table-wrap {
+  overflow-x: auto; /* the table scrolls sideways on phones */
+}
+
+.table-wrap .admin-table {
+  margin-top: 12px;
+}
+
+/* One line per cell: the wrapper scrolls instead of squeezing columns. */
+.bookings-table th,
+.bookings-table td {
+  white-space: nowrap;
+  padding: 14px 18px;
+}
+
+.bookings-table .num {
+  text-align: right;
+}
+
+.status {
+  display: inline-block;
+  min-width: 96px; /* every badge the same width */
+  text-align: center;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.status-confirmed {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.status-pending {
+  background: #fef9c3;
+  color: #854d0e;
+}
+
+.status-failed,
+.status-expired {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+/* ---------- Pagination ---------- */
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.pagination .muted {
+  margin: 0;
+}
+
+.pagination-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pagination-buttons button {
+  min-width: 38px;
+  padding: 7px 12px;
+}
+
+.pagination-buttons button.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  font-weight: 600;
+}
+
+.pagination-gap {
+  color: var(--muted);
+  padding: 0 4px;
 }
 
 /* ---------- Small screens ---------- */

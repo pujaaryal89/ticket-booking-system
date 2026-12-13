@@ -28,6 +28,15 @@ export interface Booking {
   createdAt: string;
 }
 
+/** One page of a list endpoint. */
+export interface Page<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
 export type Role = 'user' | 'admin';
 
 export interface AuthUser {
