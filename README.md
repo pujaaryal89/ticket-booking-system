@@ -16,6 +16,29 @@ There are three ticket types (we call them **tiers**):
 
 All prices are in US dollars. Money is stored as whole cents (for example $10 = `1000`), so there are no rounding errors.
 
+### Links (once it is running)
+
+| What | URL |
+|---|---|
+| Web app | http://localhost:5173 |
+| Admin page | http://localhost:5173/#/admin |
+| API | http://localhost:3000 |
+| **API docs (Swagger)** | **http://localhost:3000/docs** |
+
+Swagger is turned off when `NODE_ENV=production`.
+
+### Log in (demo accounts)
+
+The seed step creates two accounts. They are for local testing only.
+
+| Role | Email | Password | What you can do |
+|---|---|---|---|
+| **User** | `demo@example.com` | `password123` | Book tickets and see **My bookings** on the home page |
+| **Admin** | `admin@example.com` | `admin12345` | Everything a user can do, plus the **Admin** page (http://localhost:5173/#/admin) to add tiers and change price or stock |
+
+The **Admin** link in the top bar only appears when you are logged in as the admin.
+You can also create your own account on the login page; new accounts are always normal users.
+
 **The most important part of this project is that two people can never buy the same ticket.**
 How this works is explained in [How double-booking is prevented](#how-double-booking-is-prevented).
 
@@ -50,7 +73,7 @@ How this works is explained in [How double-booking is prevented](#how-double-boo
 Extra features:
 
 - **My bookings** list on the home page, newest first, 10 per page.
-- **Admin page** (`#/admin`, admin only) to add tiers and change price or stock.
+- **Admin page** (`#/admin`) to add tiers and change price or stock. Log in as `admin@example.com` / `admin12345` to see it.
 
 ---
 
@@ -106,14 +129,14 @@ docker compose up --build
 If port 5432 is already used by another Postgres, set `POSTGRES_PORT=5433` in the root `.env`,
 and run the migrate and seed step with `DB_PORT=5433`.
 
-### Demo accounts (for local testing only)
+### Demo accounts
 
-| Email | Password | Role |
+| Role | Email | Password |
 |---|---|---|
-| `demo@example.com` | `password123` | user |
-| `admin@example.com` | `admin12345` | admin |
+| User | `demo@example.com` | `password123` |
+| Admin | `admin@example.com` | `admin12345` |
 
-You can also create your own account on the login page. New accounts are always normal users.
+See [Log in](#log-in-demo-accounts) for what each account can do.
 
 ### Useful settings (`backend/src/config/.env.local`)
 
@@ -154,7 +177,12 @@ curl -s localhost:3000/bookings -H "Authorization: Bearer $TOKEN" \
   -d '{"tierId":3,"quantity":2,"paymentMethod":"esewa"}'
 ```
 
-Or in Swagger (`/docs`): call `POST /auth/login`, copy `accessToken`, click **Authorize** and paste it.
+**Try it in Swagger** at http://localhost:3000/docs:
+
+1. Open `POST /auth/login`, click **Try it out**, and log in with a demo account.
+2. Copy the `accessToken` from the response.
+3. Click **Authorize** (top right), paste the token and confirm.
+4. Now you can call any endpoint, for example `POST /bookings` or `GET /bookings`.
 
 ### Login and roles
 
