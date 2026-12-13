@@ -1,21 +1,15 @@
 import {
-  BadRequestException,
   createParamDecorator,
   ExecutionContext,
+  UnauthorizedException,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { AuthRequest } from '../../modules/auth/auth.types.js';
 
-// Temporary stand-in for auth: the caller identifies itself with X-User-Id.
-// Swap this for a JWT guard later; controllers keep using @UserId().
+// The authenticated user's id, set by JwtAuthGuard from the verified token.
 export const UserId = createParamDecorator(
   (_data: unknown, ctx: ExecutionContext): number => {
-    const raw = ctx.switchToHttp().getRequest<Request>().headers['x-user-id'];
-    const id = Number(raw);
-    if (typeof raw !== 'string' || !Number.isInteger(id) || id < 1) {
-      throw new BadRequestException(
-        'X-User-Id header must be a positive integer',
-      );
-    }
-    return id;
+    const user = ctx.switchToHttp().getRequest<AuthRequest>().user;
+    if (!user) throw new UnauthorizedException();
+    return user.id;
   },
 );

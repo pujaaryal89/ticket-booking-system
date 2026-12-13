@@ -6,7 +6,7 @@ import {
   ParseIntPipe,
   Post,
 } from '@nestjs/common';
-import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IdempotencyKey } from '../../common/decorators/idempotency-key.decorator.js';
 import { UserId } from '../../common/decorators/user-id.decorator.js';
 import { BookingsService } from './bookings.service.js';
@@ -14,7 +14,7 @@ import { CreateBookingDto } from './dto/create-booking.dto.js';
 import { BookingResponseDto } from './dto/booking-response.dto.js';
 
 @ApiTags('bookings')
-@ApiHeader({ name: 'X-User-Id', description: 'Caller user id (auth stand-in)' })
+@ApiBearerAuth()
 @Controller('bookings')
 export class BookingsController {
   constructor(private readonly bookingsService: BookingsService) {}

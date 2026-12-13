@@ -19,6 +19,7 @@ async function bootstrap() {
       .setTitle('Ticket Booking API')
       .setDescription('Concert ticket booking: tiers, users and bookings')
       .setVersion('1.0')
+      .addBearerAuth()
       .build();
     SwaggerModule.setup(
       'docs',

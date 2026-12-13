@@ -36,7 +36,7 @@ cd backend
 cp src/config/.env.example src/config/.env.local
 npm install
 npm run migration:run   # create tables
-npm run seed            # tiers + demo user (X-User-Id: 1)
+npm run seed            # tiers + demo users (demo@example.com / password123, admin@example.com / admin12345)
 npm run start:dev
 
 # frontend (another terminal)

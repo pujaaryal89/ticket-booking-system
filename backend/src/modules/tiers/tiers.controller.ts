@@ -17,6 +17,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { Public } from '../../common/decorators/public.decorator.js';
 import { TiersService } from './tiers.service.js';
 import { CreateTierDto } from './dto/create-tier.dto.js';
 import { UpdateTierDto } from './dto/update-tier.dto.js';
@@ -36,6 +37,7 @@ export class TiersController {
     return TierResponseDto.from(await this.tiersService.create(dto));
   }
 
+  @Public()
   @Get()
   @ApiOperation({ summary: 'List tiers' })
   @ApiOkResponse({ type: [TierResponseDto] })
@@ -43,6 +45,7 @@ export class TiersController {
     return (await this.tiersService.findAll()).map(TierResponseDto.from);
   }
 
+  @Public()
   @Get(':id')
   @ApiOperation({ summary: 'Get a tier by id' })
   @ApiOkResponse({ type: TierResponseDto })
