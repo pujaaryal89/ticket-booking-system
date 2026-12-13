@@ -6,14 +6,16 @@ import { UsersModule } from './modules/users/users.module.js';
 import { BookingsModule } from './modules/bookings/bookings.module.js';
 import { TiersModule } from './modules/tiers/tiers.module.js';
 import appConfig from './config/app.config.js';
+import { ScheduleModule } from '@nestjs/schedule';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: [`.env.${process.env.NODE_ENV ?? 'local'}`, '.env'],
+      envFilePath: [`src/config/.env.${process.env.NODE_ENV ?? 'local'}`, 'src/config/.env'],
       load: [appConfig, databaseConfig],
     }),
+    ScheduleModule.forRoot(),
     DatabaseModule,
     UsersModule,
     BookingsModule,
