@@ -3,6 +3,7 @@ import { AuthForm } from './components/AuthForm';
 import { useHashRoute } from './hooks/useHashRoute';
 import { AdminPage } from './pages/AdminPage';
 import { BookingPage } from './pages/BookingPage';
+import { EVENT_NAME } from './constants';
 import './styles.css';
 
 function Shell() {
@@ -10,13 +11,19 @@ function Shell() {
   const route = useHashRoute();
 
   if (!user) {
+    // Login / register: a single card centred in the window.
     return (
-      <main className="page narrow">
-        <header>
-          <h1>Concert Tickets</h1>
-          <p className="muted">Log in to book tickets</p>
-        </header>
-        <AuthForm />
+      <main className="auth-page">
+        <div className="auth-card">
+          <header className="auth-brand">
+            <span className="brand-mark" aria-hidden="true">
+              ♪
+            </span>
+            <h1>{EVENT_NAME}</h1>
+            <p className="muted">Log in to book your tickets</p>
+          </header>
+          <AuthForm />
+        </div>
       </main>
     );
   }
@@ -27,19 +34,30 @@ function Shell() {
   return (
     <>
       <nav className="topbar">
-        <a href="#/" className={!onAdminRoute ? 'active' : ''}>
-          Tickets
-        </a>
-        {isAdmin && (
-          <a href="#/admin" className={onAdminRoute ? 'active' : ''}>
-            Admin
+        <div className="topbar-inner">
+          <a href="#/" className="brand">
+            <span className="brand-mark small" aria-hidden="true">
+              ♪
+            </span>
+            <span className="brand-name">{EVENT_NAME}</span>
           </a>
-        )}
-        <span className="spacer" />
-        <span className="muted who">{user.email}</span>
-        <button type="button" onClick={logout}>
-          Log out
-        </button>
+          <a href="#/" className={`nav-link${!onAdminRoute ? ' active' : ''}`}>
+            Tickets
+          </a>
+          {isAdmin && (
+            <a
+              href="#/admin"
+              className={`nav-link${onAdminRoute ? ' active' : ''}`}
+            >
+              Admin
+            </a>
+          )}
+          <span className="spacer" />
+          <span className="who">{user.email}</span>
+          <button type="button" onClick={logout}>
+            Log out
+          </button>
+        </div>
       </nav>
       {/* Hiding the link is only UX: the API enforces the admin role. */}
       {isAdmin && onAdminRoute ? <AdminPage /> : <BookingPage />}

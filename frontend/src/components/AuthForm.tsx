@@ -27,7 +27,7 @@ export function AuthForm() {
   }
 
   return (
-    <form className="summary auth-form" onSubmit={handleSubmit}>
+    <form className="card auth-form" onSubmit={handleSubmit}>
       <h2>{isLogin ? 'Log in' : 'Create account'}</h2>
 
       {!isLogin && (
@@ -83,9 +83,6 @@ export function AuthForm() {
           {isLogin ? 'Create an account' : 'Log in'}
         </button>
       </p>
-      {isLogin && (
-        <p className="muted hint">Demo: demo@example.com / password123</p>
-      )}
     </form>
   );
 }

@@ -92,7 +92,7 @@ export function AdminPage() {
 
   return (
     <main className="page">
-      <header>
+      <header className="page-head">
         <h1>Manage tiers</h1>
         <p className="muted">Admin only. Prices in USD.</p>
       </header>
@@ -123,7 +123,7 @@ export function AdminPage() {
         </table>
       )}
 
-      <form className="summary admin-create" onSubmit={handleCreate}>
+      <form className="card summary admin-create" onSubmit={handleCreate}>
         <h2>New tier</h2>
         <label>
           Name

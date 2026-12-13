@@ -20,7 +20,7 @@ export function BookingSummary({ tier, submitting, onBook }: Props) {
 
   return (
     <form
-      className="summary"
+      className="card summary"
       onSubmit={(e) => {
         e.preventDefault();
         onBook(qty, paymentMethod);

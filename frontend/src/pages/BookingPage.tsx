@@ -5,6 +5,7 @@ import { TierList } from '../components/TierList';
 import { useCreateBooking } from '../hooks/useCreateBooking';
 import { useTiers } from '../hooks/useTiers';
 import type { PaymentMethod } from '../types';
+import { EVENT_NAME, EVENT_TAGLINE } from '../constants';
 
 export function BookingPage() {
   const { tiers, loading, error: loadError, reload } = useTiers();
@@ -27,10 +28,12 @@ export function BookingPage() {
 
   return (
     <main className="page">
-      <header>
-        <h1>Concert Tickets</h1>
-        <p className="muted">All prices in USD</p>
+      <header className="hero">
+        <h1>{EVENT_NAME}</h1>
+        <p>{EVENT_TAGLINE}</p>
       </header>
+
+      {!booking && <h2 className="section-title">Choose your tickets</h2>}
 
       {loading && tiers.length === 0 && <p className="muted">Loading tickets…</p>}
 
