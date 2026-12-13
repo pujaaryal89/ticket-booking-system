@@ -129,11 +129,11 @@ export class BookingsService {
         .createQueryBuilder()
         .update(Tier)
         .set({ available: () => 'available - :quantity' })
-        .where('id=:tierId AND avaialble >=:quantity', {
+        .where('id=:tierId AND available >=:quantity', {
           tierId,
           quantity,
         })
-        .returning(['price_cents'])
+        .returning('price_cents')
         .execute();
       if (!res.affected) {
         // Nothing updated: either the tier does not exist or stock is short.
