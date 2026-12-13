@@ -1,6 +1,5 @@
 node_modules
 *.tsbuildinfo
 .claude/
-node_modules
-*.tsbuildinfo
-.claude/
+.env
+.env.local
