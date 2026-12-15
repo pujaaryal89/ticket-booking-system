@@ -3,7 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { BookingsService } from './bookings.service.js';
 import { Booking } from './entities/booking.entity.js';
-import { PaymentService } from './payment.service.js';
+import { PaymentService } from './payments/payment.service.js';
 
 describe('BookingsService', () => {
   let service: BookingsService;
@@ -17,7 +17,10 @@ describe('BookingsService', () => {
           provide: getRepositoryToken(Booking),
           useValue: { findOneBy: vi.fn(), findOneByOrFail: vi.fn() },
         },
-        { provide: PaymentService, useValue: { charge: vi.fn() } },
+        {
+          provide: PaymentService,
+          useValue: { initiate: vi.fn(), verify: vi.fn() },
+        },
       ],
     }).compile();
 

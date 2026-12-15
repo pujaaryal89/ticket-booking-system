@@ -43,7 +43,7 @@ export function BookingSummary({ tier, submitting, onBook }: Props) {
       </label>
 
       <fieldset>
-        <legend>Payment (simulated)</legend>
+        <legend>Pay with (sandbox)</legend>
         {(['esewa', 'khalti'] as const).map((m) => (
           <label key={m} className="radio">
             <input
@@ -58,12 +58,17 @@ export function BookingSummary({ tier, submitting, onBook }: Props) {
         ))}
       </fieldset>
 
+      <p className="muted small">
+        You will be sent to {paymentMethod === 'esewa' ? 'eSewa' : 'Khalti'}{' '}
+        to pay, then brought back here.
+      </p>
+
       <p className="total">
         Total <strong>{formatPrice(tier.priceCents * qty)}</strong>
       </p>
 
       <button type="submit" className="primary" disabled={submitting}>
-        {submitting ? 'Booking…' : 'Book now'}
+        {submitting ? 'Redirecting…' : 'Book and pay'}
       </button>
     </form>
   );

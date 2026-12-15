@@ -448,6 +448,18 @@ legend {
   background: var(--primary-soft);
 }
 
+.result-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.summary .small {
+  font-size: 0.85rem;
+  margin: 4px 0 0;
+}
+
 /* ---------- Admin ---------- */
 .page-head {
   margin-bottom: 8px;

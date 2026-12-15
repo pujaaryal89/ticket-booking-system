@@ -66,6 +66,25 @@ export class Booking {
   })
   paymentReference: string | null;
 
+  /** Gateway-side id (eSewa transaction_uuid / Khalti pidx), set once payment starts. */
+  @Column({
+    name: 'gateway_txn_id',
+    type: 'varchar',
+    length: 100,
+    nullable: true,
+  })
+  @Index('UQ_bookings_gateway_txn_id', { unique: true })
+  gatewayTxnId: string | null;
+
+  /** Khalti's payment page, kept so the user can resume an unfinished payment. */
+  @Column({
+    name: 'gateway_payment_url',
+    type: 'varchar',
+    length: 500,
+    nullable: true,
+  })
+  gatewayPaymentUrl: string | null;
+
   @Column({ name: 'idempotency_key', type: 'varchar', length: 100 })
   @Index('UQ_bookings_idempotency_key', { unique: true })
   idempotencyKey: string;

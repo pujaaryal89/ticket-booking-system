@@ -17,6 +17,11 @@ export interface CreateBookingRequest {
   paymentMethod: PaymentMethod;
 }
 
+/** How the browser reaches the gateway (eSewa posts a form, Khalti redirects). */
+export type PaymentInstructions =
+  | { type: 'redirect'; url: string }
+  | { type: 'form'; url: string; fields: Record<string, string> };
+
 export interface Booking {
   id: number;
   tierId: number;
@@ -26,6 +31,8 @@ export interface Booking {
   paymentMethod: PaymentMethod;
   paymentReference: string | null;
   createdAt: string;
+  /** Set while `pending`: where to send the user to pay. */
+  payment: PaymentInstructions | null;
 }
 
 /** One page of a list endpoint. */

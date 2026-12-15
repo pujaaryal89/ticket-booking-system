@@ -6,14 +6,29 @@ import { TierList } from '../components/TierList';
 import { useCreateBooking } from '../hooks/useCreateBooking';
 import { useMyBookings } from '../hooks/useMyBookings';
 import { useTiers } from '../hooks/useTiers';
+import { useHashRoute } from '../hooks/useHashRoute';
 import type { PaymentMethod } from '../types';
 import { EVENT_NAME, EVENT_TAGLINE } from '../constants';
 
 export function BookingPage() {
   const { tiers, loading, error: loadError, reload } = useTiers();
   const mine = useMyBookings();
-  const { booking, error, submitting, submit, reset } = useCreateBooking();
+  const { booking, error, submitting, submit, resume, reset, setError } =
+    useCreateBooking();
   const [selectedId, setSelectedId] = useState<number | null>(null);
+
+  // eSewa / Khalti send the user back to #/payment/<id> (or #/payment/error).
+  const route = useHashRoute();
+  const returnedId = /^#\/payment\/(\d+)$/.exec(route)?.[1];
+  const returnedWithError = route === '#/payment/error';
+  useEffect(() => {
+    if (returnedId) void resume(Number(returnedId));
+  }, [returnedId, resume]);
+  useEffect(() => {
+    if (returnedWithError) {
+      setError('We could not verify that payment. Check My bookings below.');
+    }
+  }, [returnedWithError, setError]);
 
   // When a booking settles (confirmed, failed or expired, including a pending
   // one that settles later through polling), stock and the user's list have
@@ -37,6 +52,7 @@ export function BookingPage() {
 
   function handleDone() {
     reset();
+    window.location.hash = '#/';
     setSelectedId(null);
     // Others may have booked while the result was on screen.
     void reload();

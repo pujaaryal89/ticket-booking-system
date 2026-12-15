@@ -1,5 +1,6 @@
 import type { Booking } from '../types';
 import { formatPrice } from '../utils/formatPrice';
+import { startPayment } from '../utils/startPayment';
 
 interface Props {
   booking: Booking;
@@ -15,13 +16,28 @@ export function BookingResult({ booking, tierName, onDone }: Props) {
   if (pending) {
     return (
       <div className="result pending" role="status">
-        <h2>Processing your payment…</h2>
+        <h2>Waiting for your payment…</h2>
         <p>
           {booking.quantity} × {tierName} · {formatPrice(booking.amountCents)}
         </p>
         <p className="muted">
-          Booking #{booking.id}. This page updates automatically.
+          Booking #{booking.id}. This page updates automatically once{' '}
+          {booking.paymentMethod === 'esewa' ? 'eSewa' : 'Khalti'} confirms.
         </p>
+        <div className="result-actions">
+          {booking.payment && (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => booking.payment && startPayment(booking.payment)}
+            >
+              Continue to payment
+            </button>
+          )}
+          <button type="button" onClick={onDone}>
+            Back to tickets
+          </button>
+        </div>
       </div>
     );
   }

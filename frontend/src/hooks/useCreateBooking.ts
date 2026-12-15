@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createBooking, fetchBooking } from '../api/bookings.api';
 import type { Booking, CreateBookingRequest } from '../types';
+import { startPayment } from '../utils/startPayment';
 
 export function useCreateBooking() {
   const [booking, setBooking] = useState<Booking | null>(null);
@@ -12,8 +13,8 @@ export function useCreateBooking() {
   // so a double click or a retry after a timeout cannot book twice.
   const keyRef = useRef<string>(crypto.randomUUID());
 
-  // A retry that arrives while the first request is still in payment returns
-  // the booking as `pending`. Poll until the server settles it.
+  // Back from the gateway, the booking can still be `pending` for a moment
+  // (the gateway has not finished). Poll; the server re-checks the gateway.
   const pendingId = booking?.status === 'pending' ? booking.id : null;
   useEffect(() => {
     if (pendingId === null) return;
@@ -29,7 +30,7 @@ export function useCreateBooking() {
       } catch {
         clearInterval(timer); // give up quietly; the user can reload
       }
-    }, 1500);
+    }, 3000);
     return () => clearInterval(timer);
   }, [pendingId]);
 
@@ -39,22 +40,36 @@ export function useCreateBooking() {
     setError(null);
     try {
       const result = await createBooking(body, keyRef.current);
-      setBooking(result);
       keyRef.current = crypto.randomUUID();
+      if (result.status === 'pending' && result.payment) {
+        // Leave the app for eSewa / Khalti. Keep the button disabled.
+        startPayment(result.payment);
+        return;
+      }
+      setBooking(result); // failed to start: show the result
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Booking failed');
       // A network error (TypeError from fetch) keeps the key so a retry is
       // safe; an HTTP error means the server decided, so start fresh.
       if (!(err instanceof TypeError)) keyRef.current = crypto.randomUUID();
-    } finally {
-      setSubmitting(false);
     }
+    setSubmitting(false);
   }
+
+  /** Shows a booking the gateway just sent the user back for. */
+  const resume = useCallback(async (id: number) => {
+    setError(null);
+    try {
+      setBooking(await fetchBooking(id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Booking not found');
+    }
+  }, []);
 
   function reset() {
     setBooking(null);
     setError(null);
   }
 
-  return { booking, error, submitting, submit, reset };
+  return { booking, error, submitting, submit, resume, reset, setError };
 }

@@ -9,8 +9,6 @@ import {
   removeTestTier,
 } from './helpers.js';
 
-process.env.PAYMENT_FAILURE_RATE = '0';
-
 describe('idempotency (e2e)', () => {
   let app: INestApplication;
   let token: string;

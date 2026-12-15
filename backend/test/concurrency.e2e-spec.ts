@@ -9,9 +9,6 @@ import {
   removeTestTier,
 } from './helpers.js';
 
-// No payment failures, so every reservation that succeeds ends up confirmed.
-process.env.PAYMENT_FAILURE_RATE = '0';
-
 describe('double-booking prevention (e2e)', () => {
   let app: INestApplication;
   let token: string;
@@ -44,7 +41,11 @@ describe('double-booking prevention (e2e)', () => {
     const conflicts = responses.filter((r) => r.status === 409);
     expect(created).toHaveLength(5);
     expect(conflicts).toHaveLength(15);
-    expect(created.every((r) => r.body.status === 'confirmed')).toBe(true);
+    // Reserved and waiting for the user to pay at the gateway.
+    expect(created.every((r) => r.body.status === 'pending')).toBe(true);
+    expect(created.every((r) => r.body.payment?.type === 'redirect')).toBe(
+      true,
+    );
 
     // Never oversold, and exactly the successful reservations are stored.
     expect(await getAvailable(app, tierId)).toBe(0);

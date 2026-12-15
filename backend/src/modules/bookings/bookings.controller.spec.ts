@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BookingsController } from './bookings.controller.js';
 import { BookingsService } from './bookings.service.js';
+import { PaymentService } from './payments/payment.service.js';
 
 describe('BookingsController', () => {
   let controller: BookingsController;
@@ -11,8 +12,9 @@ describe('BookingsController', () => {
       providers: [
         {
           provide: BookingsService,
-          useValue: { create: vi.fn(), findOne: vi.fn() },
+          useValue: { create: vi.fn(), findOne: vi.fn(), settle: vi.fn() },
         },
+        { provide: PaymentService, useValue: { instructions: vi.fn() } },
       ],
     }).compile();
 

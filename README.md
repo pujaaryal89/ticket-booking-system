@@ -64,10 +64,10 @@ How this works is explained in [How double-booking is prevented](#how-double-boo
 |---|---|
 | Ticket catalog with VIP, Front Row, GA | Three tiers with fixed prices, shown as cards on the home page |
 | See available tickets and quantity per tier | Each card shows how many tickets are left. The number refreshes after every booking |
-| Book 1 or more tickets | Pick a tier, choose a quantity (1–10) and a payment method, press **Book now** |
+| Book 1 or more tickets | Pick a tier, choose a quantity (1–10) and a payment method, press **Book and pay** |
 | No double-booking | Handled in the database (see below) and tested with parallel requests |
 | Global users, USD | One currency (USD). Times are stored with time zone and shown in each user's local time |
-| Simulated payment | Payment randomly succeeds or fails (20% failure by default) |
+| Payment | Real **eSewa** and **Khalti** sandbox checkouts (see [Payments](#payments-esewa-and-khalti-sandbox)) |
 | Auth not needed | I added a simple login anyway, so each booking belongs to a real user (see [why](#login-and-roles)) |
 
 Extra features:
@@ -142,7 +142,10 @@ See [Log in](#log-in-demo-accounts) for what each account can do.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `PAYMENT_FAILURE_RATE` | `0.2` | Chance that a payment fails. `0` = always succeeds, `1` = always fails |
+| `KHALTI_SECRET_KEY` | *(empty)* | Your Khalti sandbox key from test-admin.khalti.com. Needed for Khalti payments |
+| `PAYMENT_NPR_PER_USD` | `1` | Prices are USD; gateways charge NPR. `1` charges a $10 ticket as Rs 10 |
+| `PUBLIC_API_URL` | `http://localhost:3000` | This API as the browser reaches it. eSewa/Khalti send the user back here |
+| `FRONTEND_URL` | `http://localhost:5173` | Where the user lands after paying |
 | `JWT_EXPIRES_IN_SECONDS` | `3600` | How long a login lasts (1 hour) |
 | `REGISTER_AS_ADMIN` | `false` | If `true`, new accounts become admins. Only for local experiments; keep it `false` |
 
@@ -211,8 +214,11 @@ POST /bookings  { tierId, quantity, paymentMethod }  + Idempotency-Key header
 
   Step 0  Was this key used before?    yes -> return that booking, stop here
   Step 1  Reserve the tickets          take tickets from stock, save booking as PENDING
-  Step 2  Take payment (simulated)     no database lock is held during this step
-  Step 3  Finish the booking           paid       -> CONFIRMED
+  Step 2  Start payment at the gateway no database lock is held during this step
+          -> response is PENDING with `payment`: where the browser must go
+  Step 3  User pays on eSewa/Khalti    gateway redirects the browser to /payments/...
+  Step 4  Verify and finish            we ask the gateway server-to-server:
+                                       paid       -> CONFIRMED
                                        not paid   -> FAILED, tickets go back to stock
 ```
 
@@ -228,17 +234,49 @@ unlock, then take payment. The `PENDING` status marks a booking that is reserved
 | `pending` | Tickets are reserved, payment is not finished yet |
 | `confirmed` | Paid. The tickets are yours |
 | `failed` | Payment failed. The tickets went back to stock |
-| `expired` | Stayed pending for more than 10 minutes. The tickets went back to stock |
+| `expired` | Not paid within 15 minutes (gateway confirmed it was not paid). The tickets went back to stock |
 
 A failed payment still returns HTTP `201`, with `status: "failed"`. The booking exists and has a result,
 so the frontend always handles one kind of response.
 
 ### Bookings stuck in `pending`
 
-If the server crashes between step 1 and step 3, a booking could stay `pending` forever and hold tickets.
-A background job runs **every minute**. It finds `pending` bookings older than **10 minutes**,
-marks them `expired` and puts their tickets back. It does this in one SQL statement, so the status and
-the stock can never get out of step.
+A user can close the tab on the payment page, or the server can crash before the gateway redirects back.
+A background job runs **every minute**. For each `pending` booking older than **15 minutes** it asks the
+gateway: paid after all -> `confirmed`; not paid -> `expired` and the tickets go back. While the gateway
+still says "in progress" the booking is left alone, up to a hard limit of **90 minutes**.
+Every change is guarded by `status = 'pending'`, so the job, a callback and a page reload can race safely.
+
+---
+
+## Payments (eSewa and Khalti sandbox)
+
+Both wallets work by redirect: we never see the user's wallet login.
+
+| | eSewa (ePay v2) | Khalti (KPG-2) |
+|---|---|---|
+| Start | The browser POSTs a form signed with HMAC-SHA256 | The API calls `POST /epayment/initiate/` and gets a `payment_url` |
+| Back to us | `GET /payments/esewa/success?data=<base64 JSON>` (signature checked) | `GET /payments/khalti/return?pidx=...` |
+| Verify | `GET /api/epay/transaction/status/` must say `COMPLETE` | `POST /epayment/lookup/` must say `Completed` |
+| Amount unit | rupees | paisa (Rs 10 minimum) |
+
+The redirect's own `status` is never trusted. Only the server-to-server check confirms a booking,
+and only if the paid amount matches the booking.
+
+**Setup**
+
+- eSewa: nothing to do. The public UAT merchant (`EPAYTEST`) is the default.
+- Khalti: sign up as a merchant at https://test-admin.khalti.com (login OTP in sandbox: `987654`),
+  copy the `live_secret_key`, and set `KHALTI_SECRET_KEY` in `backend/src/config/.env.local`.
+
+**Test wallets** (sandbox only, published by the gateways)
+
+| Gateway | ID | Password / MPIN | OTP |
+|---|---|---|---|
+| eSewa | `9806800001` to `9806800005` | password `Nepal@123`, MPIN `1122` | `123456` |
+| Khalti | `9800000000` to `9800000005` | MPIN `1111` | `987654` |
+
+The e2e tests replace both gateways with a fake, so they never call the sandboxes.
 
 ---
 
@@ -399,7 +437,7 @@ p95 < 500 ms means 95 out of 100 booking requests must finish in under half a se
 - The database part of a booking is one `UPDATE` and one `INSERT`: a few milliseconds.
 - The lock is held only for that short moment, because payment happens **after** the lock is released.
 - Keep the API servers and the database in the same region, and reuse database connections.
-- **The real risk is payment.** The fake payment takes 50–200 ms, which fits. A real payment provider can take
+- **The real risk is payment.** Starting a payment is one short gateway call, which fits. A gateway can take
   several seconds. In production, `POST /bookings` would answer right after reserving
   (status `pending`), and the final result would come later through polling or a webhook.
   The statuses (`pending` → `confirmed` / `failed` / `expired`) and the frontend polling already support this.
@@ -492,7 +530,7 @@ and the server's own numbers show up on the same Grafana dashboard.
 |---|---|
 | **Browsing load:** 50,000 users only reading `GET /tiers` | The cache and API servers can handle normal traffic |
 | **On-sale rush:** thousands booking one tier at once | p95 stays under 500 ms on the busiest row. After the test, tickets sold + tickets left = starting stock (no overselling) |
-| **Slow payment:** set the fake payment to take 2–3 seconds | The lock is not held during payment, so other bookings stay fast |
+| **Slow gateway:** make the fake test gateway take 2–3 seconds | The lock is not held during payment, so other bookings stay fast |
 | **Long run (soak):** medium traffic for 1–2 hours | No memory leaks, no growing number of `pending` bookings |
 
 **What to watch in Grafana, and when to alert**

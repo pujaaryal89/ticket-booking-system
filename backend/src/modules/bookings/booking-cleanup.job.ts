@@ -1,39 +1,58 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { DataSource } from 'typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
+import { LessThan, Repository } from 'typeorm';
+import { BookingsService } from './bookings.service.js';
+import { Booking } from './entities/booking.entity.js';
+import { BookingStatus } from './enums/booking-status.enum.js';
 
-// Must be much longer than the payment delay so live payments are never expired.
-export const PENDING_EXPIRY_MINUTES = 10;
+// After this long, a pending booking is checked with its gateway: confirmed if
+// it was paid after all, expired if the gateway says it was not.
+export const PENDING_EXPIRY_MINUTES = 15;
+// Khalti links live 60 minutes. Past this, expire even if the gateway still
+// says "in progress" so tickets are never held forever.
+export const PENDING_HARD_LIMIT_MINUTES = 90;
+const BATCH_SIZE = 50;
 
 @Injectable()
 export class BookingCleanupJob {
   private readonly logger = new Logger(BookingCleanupJob.name);
+  private running = false;
 
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    @InjectRepository(Booking) private readonly bookings: Repository<Booking>,
+    private readonly bookingsService: BookingsService,
+  ) {}
 
   @Cron(CronExpression.EVERY_MINUTE)
   async expireStaleBookings(): Promise<void> {
-    // One statement: expiring bookings and returning their stock happen together,
-    // so a crash cannot leave them out of step. `status = 'pending'` guards
-    // against racing with finalize().
-    const rows: unknown[] = await this.dataSource.query(
-      `WITH expired AS (
-         UPDATE bookings
-            SET status = 'expired', updated_at = now()
-          WHERE status = 'pending'
-            AND created_at < now() - make_interval(mins => $1)
-        RETURNING tier_id, quantity
-       ), released AS (
-         UPDATE tiers t
-            SET available = t.available + e.qty
-           FROM (SELECT tier_id, SUM(quantity)::int AS qty FROM expired GROUP BY tier_id) e
-          WHERE t.id = e.tier_id
-        RETURNING t.id
-       )
-       SELECT id FROM released`,
-      [PENDING_EXPIRY_MINUTES],
-    );
-    if (rows.length)
-      this.logger.log(`Expired stale bookings across ${rows.length} tier(s)`);
+    // Gateway calls can be slow: never let two runs overlap.
+    if (this.running) return;
+    this.running = true;
+    try {
+      const now = Date.now();
+      const stale = await this.bookings.find({
+        where: {
+          status: BookingStatus.PENDING,
+          createdAt: LessThan(new Date(now - PENDING_EXPIRY_MINUTES * 60_000)),
+        },
+        order: { createdAt: 'ASC' },
+        take: BATCH_SIZE,
+      });
+
+      let settled = 0;
+      for (const booking of stale) {
+        const force =
+          booking.createdAt.getTime() <
+          now - PENDING_HARD_LIMIT_MINUTES * 60_000;
+        // Each transition is guarded by status = 'pending', so racing with a
+        // callback for the same booking is safe.
+        const after = await this.bookingsService.reconcileStale(booking, force);
+        if (after.status !== BookingStatus.PENDING) settled += 1;
+      }
+      if (settled) this.logger.log(`Settled ${settled} stale booking(s)`);
+    } finally {
+      this.running = false;
+    }
   }
 }

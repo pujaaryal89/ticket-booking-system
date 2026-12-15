@@ -7,6 +7,7 @@ import { BookingsModule } from './modules/bookings/bookings.module.js';
 import { TiersModule } from './modules/tiers/tiers.module.js';
 import appConfig from './config/app.config.js';
 import jwtConfig from './config/jwt.config.js';
+import paymentConfig from './config/payment.config.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ScheduleModule } from '@nestjs/schedule';
 
@@ -15,7 +16,7 @@ import { ScheduleModule } from '@nestjs/schedule';
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: [`src/config/.env.${process.env.NODE_ENV ?? 'local'}`, 'src/config/.env'],
-      load: [appConfig, databaseConfig, jwtConfig],
+      load: [appConfig, databaseConfig, jwtConfig, paymentConfig],
     }),
     ScheduleModule.forRoot(),
     DatabaseModule,

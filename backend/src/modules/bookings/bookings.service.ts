@@ -11,7 +11,8 @@ import { Tier } from '../tiers/entities/tier.entity.js';
 import { Booking } from './entities/booking.entity.js';
 import { BookingStatus } from './enums/booking-status.enum.js';
 import { CreateBookingDto } from './dto/create-booking.dto.js';
-import { PaymentService, type ChargeResult } from './payment.service.js';
+import { PaymentService } from './payments/payment.service.js';
+import { type VerifyResult } from './payments/payment-gateway.js';
 
 const IDEMPOTENCY_CONSTRAINT = 'UQ_bookings_idempotency_key';
 
@@ -37,16 +38,18 @@ export class BookingsService {
 
   /**
    * Flow: idempotency check -> TX1 reserve stock + PENDING booking
-   *       -> payment (no transaction) -> TX2 confirm or fail+release stock.
+   *       -> start payment at the gateway (no transaction).
+   * The booking stays PENDING until the gateway redirects the user back and
+   * settle() verifies the payment, or the cleanup job gives up on it.
    */
   async create(userId: number, dto: CreateBookingDto, key: string) {
     // step 0: a retry with the same key returns the original result.
     const existing = await this.bookings.findOneBy({ idempotencyKey: key });
     if (existing) return this.assertSameRequest(existing, userId, dto);
 
-    let booking: Booking;
+    let reserved: { booking: Booking; tierName: string };
     try {
-      booking = await this.reserve(userId, dto, key);
+      reserved = await this.reserve(userId, dto, key);
     } catch (err) {
       // Two identical requests raced past the lookup above. The unique index
       // let only one insert win; this transaction rolled back, which also
@@ -60,22 +63,84 @@ export class BookingsService {
       throw err;
     }
 
-    // Step 2: outside any transaction, so no row lock is held while we wait.
-    let result: ChargeResult;
+    const { booking, tierName } = reserved;
+    return this.startPayment(booking, `${booking.quantity} x ${tierName}`);
+  }
+
+  /**
+   * Called from the gateway callbacks: find the booking by the gateway's id,
+   * ask the gateway what happened, and settle the booking.
+   */
+  async settleByGatewayTxn(txnId: string): Promise<Booking> {
+    const booking = await this.bookings.findOneBy({ gatewayTxnId: txnId });
+    if (!booking) throw new NotFoundException('Unknown payment');
+    return this.settle(booking);
+  }
+
+  /**
+   * Confirms or fails a PENDING booking from the gateway's answer.
+   * `confirmOnly` is for polling (GET /bookings/:id): the user may still be on
+   * the gateway's page, where eSewa answers NOT_FOUND until they pay, so a
+   * poll may confirm a booking but never fail it. Only a callback (the user
+   * came back) or the cleanup job (time ran out) may fail it.
+   */
+  async settle(booking: Booking, confirmOnly = false): Promise<Booking> {
+    if (booking.status !== BookingStatus.PENDING) return booking;
+
+    let result: VerifyResult;
     try {
-      result = await this.payment.charge(
-        booking.amountCents,
-        booking.paymentMethod,
-      );
+      result = await this.payment.verify(booking);
     } catch (err) {
+      // Gateway down: keep it PENDING, the cleanup job will ask again.
       this.logger.error(
-        `Payment threw for booking ${booking.id}`,
+        `Verify failed for booking ${booking.id}`,
         err as Error,
       );
-      result = { ok: false, reason: 'Payment error' };
+      return booking;
     }
 
-    return this.finalize(booking, result);
+    if (result.status === 'paid') {
+      return this.transition(
+        booking,
+        BookingStatus.CONFIRMED,
+        result.reference,
+      );
+    }
+    if (result.status === 'failed' && !confirmOnly) {
+      this.logger.log(`Booking ${booking.id} payment failed: ${result.reason}`);
+      return this.transition(booking, BookingStatus.FAILED);
+    }
+    return booking; // still pending at the gateway
+  }
+
+  /**
+   * Cleanup job: a booking pending for too long. Confirm it if it was paid
+   * after all; expire it if the gateway says it was not; leave it alone while
+   * the gateway still has it in progress, unless `force` (hard deadline).
+   */
+  async reconcileStale(booking: Booking, force: boolean): Promise<Booking> {
+    let result: VerifyResult;
+    try {
+      result = await this.payment.verify(booking);
+    } catch (err) {
+      this.logger.error(
+        `Verify failed for booking ${booking.id}`,
+        err as Error,
+      );
+      result = { status: 'pending' };
+    }
+
+    if (result.status === 'paid') {
+      return this.transition(
+        booking,
+        BookingStatus.CONFIRMED,
+        result.reference,
+      );
+    }
+    if (result.status === 'failed' || force) {
+      return this.transition(booking, BookingStatus.EXPIRED);
+    }
+    return booking;
   }
 
   /**
@@ -140,7 +205,7 @@ export class BookingsService {
     userId: number,
     dto: CreateBookingDto,
     key: string,
-  ): Promise<Booking> {
+  ): Promise<{ booking: Booking; tierName: string }> {
     const { tierId, quantity, paymentMethod } = dto;
 
     return this.dataSource.transaction(async (manager) => {
@@ -152,7 +217,7 @@ export class BookingsService {
           tierId,
           quantity,
         })
-        .returning('price_cents')
+        .returning('price_cents, name')
         .execute();
       if (!res.affected) {
         // Nothing updated: either the tier does not exist or stock is short.
@@ -162,11 +227,10 @@ export class BookingsService {
       }
       // Price read from the locked row, not from a separate (stale) read.
       // `raw` uses DB column names.
-      const priceCents = Number(
-        (res.raw as Array<{ price_cents: number }>)[0].price_cents,
-      );
+      const row = (res.raw as Array<{ price_cents: number; name: string }>)[0];
+      const priceCents = Number(row.price_cents);
       // If this insert fails, the transaction rolls back the decrement too.
-      return manager.save(
+      const booking = await manager.save(
         manager.create(Booking, {
           userId,
           tierId,
@@ -178,38 +242,67 @@ export class BookingsService {
           idempotencyKey: key,
         }),
       );
+      return { booking, tierName: row.name };
     });
   }
 
   /**
-   * TX 2: move the booking out of PENDING exactly once.
-   * Every transition is guarded by `status = 'pending'`, so if the cleanup job
-   * already expired this booking we match 0 rows and must NOT touch stock again.
+   * Asks the gateway to open a payment and stores its id on the booking.
+   * Runs outside any transaction, so no row lock is held while we wait.
+   * If the gateway refuses or is down, the booking fails and stock returns.
    */
-  private async finalize(
+  private async startPayment(
     booking: Booking,
-    result: ChargeResult,
+    description: string,
+  ): Promise<Booking> {
+    try {
+      const txn = await this.payment.initiate(booking, description);
+      await this.bookings.update(
+        { id: booking.id, status: BookingStatus.PENDING },
+        { gatewayTxnId: txn.txnId, gatewayPaymentUrl: txn.paymentUrl },
+      );
+      return this.bookings.findOneByOrFail({ id: booking.id });
+    } catch (err) {
+      this.logger.error(
+        `Could not start payment for booking ${booking.id}`,
+        err as Error,
+      );
+      return this.transition(booking, BookingStatus.FAILED);
+    }
+  }
+
+  /**
+   * TX 2: move the booking out of PENDING exactly once.
+   * Every transition is guarded by `status = 'pending'`: a callback, a page
+   * reload and the cleanup job can all race here, and only the first one
+   * changes anything. Stock goes back only when this call made the change.
+   */
+  private async transition(
+    booking: Booking,
+    to: BookingStatus.CONFIRMED | BookingStatus.FAILED | BookingStatus.EXPIRED,
+    reference: string | null = null,
   ): Promise<Booking> {
     await this.dataSource.transaction(async (manager) => {
       const where = { id: booking.id, status: BookingStatus.PENDING };
 
-      if (result.ok) {
+      if (to === BookingStatus.CONFIRMED) {
         const res = await manager.update(Booking, where, {
           status: BookingStatus.CONFIRMED,
-          paymentReference: result.reference,
+          paymentReference: reference,
         });
         if (!res.affected) {
-          // Paid, but the booking expired while payment was running. Needs a refund.
-          this.logger.warn(
-            `Booking ${booking.id} paid (${result.reference}) but already expired: refund needed`,
-          );
+          const now = await manager.findOneBy(Booking, { id: booking.id });
+          if (now?.status !== BookingStatus.CONFIRMED) {
+            // Paid, but the booking had already expired or failed. Needs a refund.
+            this.logger.warn(
+              `Booking ${booking.id} paid (${reference}) but already ${now?.status}: refund needed`,
+            );
+          }
         }
         return;
       }
 
-      const res = await manager.update(Booking, where, {
-        status: BookingStatus.FAILED,
-      });
+      const res = await manager.update(Booking, where, { status: to });
       if (res.affected) {
         // Give the stock back, in the same transaction as the status change.
         await manager.increment(

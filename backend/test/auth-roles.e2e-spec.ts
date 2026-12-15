@@ -97,7 +97,6 @@ describe('authentication and roles (e2e)', () => {
   });
 
   it("a user cannot read another user's booking (404)", async () => {
-    process.env.PAYMENT_FAILURE_RATE = '0';
     const demo = await loginAs(app);
     const admin = await loginAs(app, 'admin@example.com', 'admin12345');
     const tierId = await createTestTier(app, 5);
@@ -119,7 +118,6 @@ describe('authentication and roles (e2e)', () => {
   });
 
   it('GET /bookings pages only your own bookings, newest first', async () => {
-    process.env.PAYMENT_FAILURE_RATE = '0';
     // A fresh user, so bookings made by other test files running at the same
     // time cannot shift what lands on page 1 and page 2.
     const email = `e2e-list-${Date.now()}@example.com`;
