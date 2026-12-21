@@ -7,8 +7,17 @@ import { EVENT_NAME } from './constants';
 import './styles.css';
 
 function Shell() {
-  const { user, logout } = useAuth();
+  const { user, ready, logout } = useAuth();
   const route = useHashRoute();
+
+  // Checking the refresh cookie: avoid flashing the login screen on reload.
+  if (!ready) {
+    return (
+      <main className="auth-page">
+        <p className="muted">Loading…</p>
+      </main>
+    );
+  }
 
   if (!user) {
     // Login / register: a single card centred in the window.

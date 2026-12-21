@@ -5,13 +5,15 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module.js';
 import { AllExceptionsFilter } from '../src/common/filters/http-exception.filter.js';
 import { Tier } from '../src/modules/tiers/entities/tier.entity.js';
+import cookieParser from 'cookie-parser';
 
-/** The real app with the same pipe and filter as main.ts. */
+/** The real app with the same middleware, pipe and filter as main.ts. */
 export async function createApp(): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],
   }).compile();
   const app = moduleRef.createNestApplication();
+  app.use(cookieParser());
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new AllExceptionsFilter());
   await app.init();

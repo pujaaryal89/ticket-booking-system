@@ -8,6 +8,7 @@ export default registerAs('jwt', () => {
   if (!secret && process.env.NODE_ENV === 'production') {
     throw new Error('JWT_SECRET must be set in production');
   }
+
   return {
     secret: secret ?? DEV_SECRET,
     // TEMPORARY: new registrations get the admin role (no admin UI yet).
@@ -15,6 +16,10 @@ export default registerAs('jwt', () => {
     registerAsAdmin: process.env.REGISTER_AS_ADMIN === 'true',
     expiresInSeconds: parseInt(
       process.env.JWT_EXPIRES_IN_SECONDS ?? '3600',
+      10,
+    ),
+    refreshExpiresInSeconds: parseInt(
+      process.env.JWT_REFRESH_EXPIRES_IN_SECONDS ?? '86400',
       10,
     ),
   };

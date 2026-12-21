@@ -143,7 +143,8 @@ See [Log in](#log-in-demo-accounts) for what each account can do.
 | Setting | Default | What it does |
 |---|---|---|
 | `PAYMENT_FAILURE_RATE` | `0.2` | Chance that a payment fails. `0` = always succeeds, `1` = always fails |
-| `JWT_EXPIRES_IN_SECONDS` | `3600` | How long a login lasts (1 hour) |
+| `JWT_EXPIRES_IN_SECONDS` | `900` | How long an access token lasts (15 min) |
+| `JWT_REFRESH_EXPIRES_IN_SECONDS` | `86400` | How long a refresh token lasts without use (1 day). Each refresh starts a new day |
 | `REGISTER_AS_ADMIN` | `false` | If `true`, new accounts become admins. Only for local experiments; keep it `false` |
 
 ---
@@ -193,8 +194,14 @@ The assignment says auth is not needed and users can be faked. I still added a s
 
 How it works:
 
-- After login, the server gives a token that is valid for 1 hour. The frontend keeps it in `localStorage`
-  and logs the user out when it expires.
+- Login returns a short access token (15 min) and sets a refresh token in an `httpOnly` cookie
+  (`SameSite=Strict`, path `/auth`). JavaScript cannot read the cookie, so an XSS bug cannot steal it.
+- The frontend keeps the access token in memory only. When it expires, or the page reloads, the
+  frontend calls `POST /auth/refresh` to get a new one.
+- Each refresh token works once (rotation). The database stores only its SHA-256 hash.
+- If an already used token comes back, someone copied it, so every token from that login is revoked.
+- `POST /auth/logout` ends this login; `POST /auth/logout-all` ends every login of the user.
+- A daily job deletes expired refresh tokens.
 - The token says whether the user is a **user** or an **admin**.
 - Only admins can add or change tiers. A normal user gets `403 Forbidden`.
 - A user can only see their own bookings. Someone else's booking returns `404 Not Found`.

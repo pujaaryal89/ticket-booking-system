@@ -5,12 +5,17 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module.js';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter.js';
 import appConfig from './config/app.config.js';
+import cookieParser from 'cookie-parser';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const cfg = app.get<ConfigType<typeof appConfig>>(appConfig.KEY);
 
-  app.enableCors({ origin: cfg.corsOrigin });
+  // Read the httpOnly refresh_token cookie into req.cookies.
+  app.use(cookieParser());
+  // credentials: true lets the browser send and store cookies cross-origin.
+  // The origin must be exact (never '*') when credentials are allowed.
+  app.enableCors({ origin: cfg.corsOrigin, credentials: true });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new AllExceptionsFilter());
 

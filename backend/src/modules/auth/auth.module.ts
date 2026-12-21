@@ -9,10 +9,12 @@ import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { RolesGuard } from './roles.guard.js';
+import { RefreshToken } from './entities/refresh-token.entity.js';
+import { RefreshTokenCleanupJob } from './refresh-token-cleanup.job.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User]),
+    TypeOrmModule.forFeature([User, RefreshToken]),
     JwtModule.registerAsync({
       inject: [jwtConfig.KEY],
       useFactory: (cfg: ConfigType<typeof jwtConfig>) => ({
@@ -26,6 +28,7 @@ import { RolesGuard } from './roles.guard.js';
   controllers: [AuthController],
   providers: [
     AuthService,
+    RefreshTokenCleanupJob,
     // Global guard: every route needs a token unless marked @Public().
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     // Second guard (order matters): checks @Roles() using the user set above.

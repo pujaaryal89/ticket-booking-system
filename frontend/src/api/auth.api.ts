@@ -18,3 +18,8 @@ export function register(
     body: JSON.stringify({ name, email, password }),
   });
 }
+
+/** Revokes this device's refresh token; the server also clears the cookie. */
+export function logout(): Promise<void> {
+  return request<void>('/auth/logout', { method: 'POST' });
+}
