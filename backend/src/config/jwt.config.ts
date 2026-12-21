@@ -14,10 +14,7 @@ export default registerAs('jwt', () => {
     // TEMPORARY: new registrations get the admin role (no admin UI yet).
     // Keep false/unset anywhere real users can sign up.
     registerAsAdmin: process.env.REGISTER_AS_ADMIN === 'true',
-    expiresInSeconds: parseInt(
-      process.env.JWT_EXPIRES_IN_SECONDS ?? '3600',
-      10,
-    ),
+    expiresInSeconds: parseInt(process.env.JWT_EXPIRES_IN_SECONDS ?? '900', 10),
     refreshExpiresInSeconds: parseInt(
       process.env.JWT_REFRESH_EXPIRES_IN_SECONDS ?? '86400',
       10,
