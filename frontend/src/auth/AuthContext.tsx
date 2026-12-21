@@ -17,6 +17,7 @@ interface AuthState {
   /** False until we know whether the refresh cookie still holds a session. */
   ready: boolean;
   login: (email: string, password: string) => Promise<void>;
+  /** Creates the account; does not log in. */
   register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => void;
 }
@@ -66,8 +67,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       login: async (email, password) =>
         start(await authApi.login(email, password)),
-      register: async (name, email, password) =>
-        start(await authApi.register(name, email, password)),
+      register: async (name, email, password) => {
+        await authApi.register(name, email, password);
+      },
     }),
     [user, ready, logout, start],
   );

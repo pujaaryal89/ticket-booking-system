@@ -24,7 +24,7 @@ import { UserId } from '../../common/decorators/user-id.decorator.js';
 import appConfig from '../../config/app.config.js';
 import jwtConfig from '../../config/jwt.config.js';
 import { AuthService, type AuthResult } from './auth.service.js';
-import { AuthResponseDto } from './dto/auth-response.dto.js';
+import { AuthResponseDto, AuthUserDto } from './dto/auth-response.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
 
@@ -41,13 +41,12 @@ export class AuthController {
 
   @Public()
   @Post('register')
-  @ApiOperation({ summary: 'Create an account (sets the refresh cookie)' })
+  @ApiOperation({
+    summary: 'Create an account (no tokens: log in afterwards)',
+  })
   @ApiConflictResponse({ description: 'Email already registered' })
-  async register(
-    @Body() dto: RegisterDto,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<AuthResponseDto> {
-    return this.send(res, await this.auth.register(dto));
+  register(@Body() dto: RegisterDto): Promise<AuthUserDto> {
+    return this.auth.register(dto);
   }
 
   @Public()

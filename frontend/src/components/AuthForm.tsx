@@ -8,6 +8,7 @@ export function AuthForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const isLogin = mode === 'login';
@@ -16,9 +17,18 @@ export function AuthForm() {
     e.preventDefault();
     setSubmitting(true);
     setError(null);
+    setNotice(null);
     try {
-      if (isLogin) await login(email, password);
-      else await register(name, email, password);
+      if (isLogin) {
+        await login(email, password);
+      } else {
+        await register(name, email, password);
+        // Registering does not log in: switch to the login form, keep the
+        // email filled in, and ask for the password again.
+        setMode('login');
+        setPassword('');
+        setNotice('Account created. Please log in.');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong');
     } finally {
@@ -64,6 +74,7 @@ export function AuthForm() {
         />
       </label>
 
+      {notice && <div className="notice">{notice}</div>}
       {error && <div className="alert">{error}</div>}
 
       <button type="submit" className="primary" disabled={submitting}>
@@ -78,6 +89,7 @@ export function AuthForm() {
           onClick={() => {
             setMode(isLogin ? 'register' : 'login');
             setError(null);
+            setNotice(null);
           }}
         >
           {isLogin ? 'Create an account' : 'Log in'}

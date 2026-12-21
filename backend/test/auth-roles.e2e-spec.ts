@@ -128,7 +128,10 @@ describe('authentication and roles (e2e)', () => {
       .post('/auth/register')
       .send({ email, name: 'E2E list', password: 'password123' })
       .expect(201);
-    const demo = registered.body.accessToken as string;
+    // Registering creates the account only: no tokens, no cookie.
+    expect(registered.body.accessToken).toBeUndefined();
+    expect(registered.headers['set-cookie']).toBeUndefined();
+    const demo = await loginAs(app, email, 'password123');
     const admin = await loginAs(app, 'admin@example.com', 'admin12345');
     const tierId = await createTestTier(app, 5);
     tiers.push(tierId);

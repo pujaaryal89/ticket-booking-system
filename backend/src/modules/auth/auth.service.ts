@@ -20,7 +20,7 @@ import {
 import jwtConfig from '../../config/jwt.config.js';
 import { User } from '../users/entities/user.entity.js';
 import { UserRole } from '../users/enums/user-role.enum.js';
-import { AuthResponseDto } from './dto/auth-response.dto.js';
+import { AuthResponseDto, AuthUserDto } from './dto/auth-response.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { RefreshToken } from './entities/refresh-token.entity.js';
@@ -39,6 +39,13 @@ const REUSE_GRACE_MS = 10_000;
 // Refresh tokens are 256 random bits, so a fast hash is enough (bcrypt is for
 // guessable passwords). SHA-256 is also deterministic, so we can look it up.
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+
+const toUserDto = (user: User): AuthUserDto => ({
+  id: user.id,
+  email: user.email,
+  name: user.name,
+  role: user.role,
+});
 
 /** The body goes in the JSON response; the refresh token goes in a cookie. */
 export interface AuthResult {
@@ -59,7 +66,12 @@ export class AuthService {
     @Inject(jwtConfig.KEY) private readonly cfg: ConfigType<typeof jwtConfig>,
   ) {}
 
-  async register(dto: RegisterDto): Promise<AuthResult> {
+  /**
+   * Creates the account only. No tokens: the user logs in afterwards, so
+   * sessions start in one place (login), and email verification can be
+   * added later without handing out tokens to unverified accounts.
+   */
+  async register(dto: RegisterDto): Promise<AuthUserDto> {
     const email = dto.email.toLowerCase();
     if (await this.users.existsBy({ email })) {
       throw new ConflictException('Email already registered');
@@ -74,7 +86,7 @@ export class AuthService {
         role: this.cfg.registerAsAdmin ? UserRole.ADMIN : UserRole.USER,
       }),
     );
-    return this.issue(user);
+    return toUserDto(user);
   }
 
   async login(dto: LoginDto): Promise<AuthResult> {
@@ -187,12 +199,7 @@ export class AuthService {
       body: {
         accessToken: await this.jwt.signAsync(payload),
         expiresIn: this.cfg.expiresInSeconds,
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          role: user.role,
-        },
+        user: toUserDto(user),
       },
       refreshToken: await this.issueRefreshToken(manager, user.id, familyId),
     };

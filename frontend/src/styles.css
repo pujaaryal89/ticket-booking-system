@@ -116,6 +116,15 @@ a:focus-visible {
   margin: 12px 0;
 }
 
+.notice {
+  background: #ecfdf3;
+  border: 1px solid #abefc6;
+  color: #067647;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 12px 0;
+}
+
 /* ---------- Layout ---------- */
 .page {
   max-width: 960px;

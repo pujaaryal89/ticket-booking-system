@@ -1,4 +1,4 @@
-import type { AuthResponse } from '../types';
+import type { AuthResponse, AuthUser } from '../types';
 import { request } from './client';
 
 export function login(email: string, password: string): Promise<AuthResponse> {
@@ -8,12 +8,13 @@ export function login(email: string, password: string): Promise<AuthResponse> {
   });
 }
 
+/** Creates the account only; log in afterwards to get a session. */
 export function register(
   name: string,
   email: string,
   password: string,
-): Promise<AuthResponse> {
-  return request<AuthResponse>('/auth/register', {
+): Promise<AuthUser> {
+  return request<AuthUser>('/auth/register', {
     method: 'POST',
     body: JSON.stringify({ name, email, password }),
   });

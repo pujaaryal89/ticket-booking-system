@@ -153,7 +153,7 @@ See [Log in](#log-in-demo-accounts) for what each account can do.
 
 | Method | Path | Who can call it | What it does |
 |---|---|---|---|
-| POST | `/auth/register` | anyone | Create an account and get a token |
+| POST | `/auth/register` | anyone | Create an account (no token: log in afterwards) |
 | POST | `/auth/login` | anyone | Log in and get a token |
 | GET | `/tiers` | anyone | List tiers with price and tickets left |
 | GET | `/tiers/:id` | anyone | One tier |
